@@ -17,15 +17,20 @@
 package de.lemke.geticon.benchmarks
 
 import androidx.benchmark.macro.MacrobenchmarkScope
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.io.File
 
 const val PACKAGE_NAME = "de.lemke.geticon"
 const val TIMEOUT_MS = 5_000L
 private const val GESTURE_MARGIN_DIVISOR = 5
+private const val MAX_NAME_PART = 60
+private val PATH_ILLEGAL = Regex("[^A-Za-z0-9._-]+")
+private const val ADDITIONAL_OUTPUT_DIR_ARG = "additionalTestOutputDir"
 
 // common-utils' SESL forks clash with this module's AOSP AndroidX.
 const val EXTRA_SKIP_ONBOARDING = "commonUtilsSkipOnboarding"
@@ -44,5 +49,19 @@ fun UiDevice.waitAndFindObject(
     timeout: Long,
 ): UiObject2 =
     checkNotNull(wait(Until.findObject(selector), timeout)) {
-        "Element not found on screen in ${timeout}ms (selector=$selector)"
+        "Element not found on screen in ${timeout}ms (selector=$selector)\n${dumpWindowHierarchyReport(selector)}"
     }
+
+private fun UiDevice.dumpWindowHierarchyReport(selector: BySelector): String =
+    runCatching {
+        val dir =
+            requireNotNull(InstrumentationRegistry.getArguments().getString(ADDITIONAL_OUTPUT_DIR_ARG)) {
+                "instrumentation argument $ADDITIONAL_OUTPUT_DIR_ARG is missing"
+            }
+        val selectorPart = selector.toString().replace(PATH_ILLEGAL, "_").take(MAX_NAME_PART)
+        val name = "window-hierarchy-${System.currentTimeMillis()}-$selectorPart.xml"
+        File(dir).also { it.mkdirs() }.resolve(name).also { dumpWindowHierarchy(it) }
+    }.fold(
+        onSuccess = { "Window hierarchy written to ${it.absolutePath}" },
+        onFailure = { "No window hierarchy written: $it" },
+    )
