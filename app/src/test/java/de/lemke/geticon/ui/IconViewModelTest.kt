@@ -50,7 +50,13 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.setMain
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class IconViewModelTest : ShouldSpec(
     {
         lateinit var userSettings: UserSettings
@@ -368,10 +374,29 @@ class IconViewModelTest : ShouldSpec(
                 viewModel.exit.value shouldBe IconExit.None
             }
 
-            should("not exit when rendering throws CancellationException in loadInitialState") {
+            should("exit with GenerateFailed when rendering throws a foreign CancellationException in loadInitialState") {
                 renderer.failure = CancellationException("cancelled")
                 val viewModel = buildViewModel(appInfo)
-                viewModel.exit.value shouldBe IconExit.None
+                viewModel.exit.value shouldBe IconExit.GenerateFailed
+            }
+
+            listOf(CancellationException("cancelled"), RuntimeException("crash")).forEach { failure ->
+                should("not exit when the view model is cleared while loadInitialState renders and throws ${failure::class.simpleName}") {
+                    val main = StandardTestDispatcher()
+                    Dispatchers.setMain(main)
+                    try {
+                        lateinit var viewModel: IconViewModel
+                        renderer.onRender = {
+                            viewModel.clearForTest()
+                            throw failure
+                        }
+                        viewModel = buildViewModel(appInfo)
+                        main.scheduler.advanceUntilIdle()
+                        viewModel.exit.value shouldBe IconExit.None
+                    } finally {
+                        Dispatchers.setMain(UnconfinedTestDispatcher())
+                    }
+                }
             }
 
             should("a failure while an exit waits for the activity keeps the waiting exit") {

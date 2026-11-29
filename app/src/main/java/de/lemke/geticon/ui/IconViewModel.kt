@@ -40,7 +40,8 @@ import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import java.io.File
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -108,7 +109,7 @@ class IconViewModel @Inject constructor(
         applicationInfo?.sourceDir?.let { apkImporter.discard(File(it)) }
     }
 
-    private fun loadInitialState(appInfo: ApplicationInfo) {
+    private suspend fun loadInitialState(appInfo: ApplicationInfo) {
         val sourceFile = appInfo.sourceDir?.let { File(it) }
         if (sourceFile != null && apkImporter.isCached(sourceFile) && !sourceFile.exists()) {
             exitWith(IconExit.AppNotFound)
@@ -139,7 +140,7 @@ class IconViewModel @Inject constructor(
                     isLoading = false,
                 )
         }.onFailure { e ->
-            if (e is CancellationException) throw e
+            currentCoroutineContext().ensureActive()
             exitWith(IconExit.GenerateFailed)
         }
     }

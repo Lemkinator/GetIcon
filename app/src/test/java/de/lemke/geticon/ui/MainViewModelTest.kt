@@ -31,6 +31,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.mockk
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,21 @@ class MainViewModelTest : ShouldSpec(
             lookup.installedAppsResult = Result.failure(RuntimeException("load failed"))
             viewModel = buildViewModel()
             viewModel.installedApps.value shouldBe InstalledApps.Failed(handled = false)
+        }
+
+        should("installedApps is Failed when getInstalledApps throws a foreign CancellationException") {
+            lookup.installedAppsResult = Result.failure(CancellationException("timed out"))
+            viewModel = buildViewModel()
+            viewModel.installedApps.value shouldBe InstalledApps.Failed(handled = false)
+        }
+
+        should("installedApps stays Loading when the view model is cleared during the load") {
+            val gate = CompletableDeferred<Unit>()
+            lookup.gate = gate
+            viewModel = buildViewModel()
+            viewModel.clearForTest()
+            gate.complete(Unit)
+            viewModel.installedApps.value shouldBe InstalledApps.Loading
         }
 
         should("onInstalledAppsFailureHandled marks the failure handled") {
