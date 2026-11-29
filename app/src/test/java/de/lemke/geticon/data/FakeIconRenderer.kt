@@ -22,13 +22,17 @@ import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import de.lemke.geticon.domain.model.RenderedIcon
 
-/** Labels every app [label] and renders every icon as [bitmap] of [kind], or throws [failure] once set; records each call. */
+/**
+ * Labels every app [label] and renders every icon as [bitmap] of [kind], or runs [onRender] and then throws [failure] once set;
+ * records each call.
+ */
 internal class FakeIconRenderer(
     private val bitmap: Bitmap,
 ) : IconRenderer {
     var kind: IconKind = IconKind.ADAPTIVE
     var label: String = "Example App"
     var failure: Throwable? = null
+    var onRender: () -> Unit = {}
     val labeled = mutableListOf<ApplicationInfo>()
     val renders = mutableListOf<Render>()
 
@@ -42,6 +46,7 @@ internal class FakeIconRenderer(
         style: IconStyle,
     ): RenderedIcon {
         renders += Render(applicationInfo, style)
+        onRender()
         failure?.let { throw it }
         return RenderedIcon(bitmap, kind)
     }

@@ -29,8 +29,9 @@ import de.lemke.geticon.domain.ApkProcessResult
 import de.lemke.geticon.domain.ProcessApkUseCase
 import java.io.File
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.getAndUpdate
@@ -101,7 +102,7 @@ class MainViewModel @Inject constructor(
 
     private suspend fun loadInstalledApps() {
         runCatching { installedApps.value = InstalledApps.Loaded(getInstalledApps()) }.onFailure { e ->
-            if (e is CancellationException) throw e
+            currentCoroutineContext().ensureActive()
             installedApps.value = InstalledApps.Failed()
         }
     }

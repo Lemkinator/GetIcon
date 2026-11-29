@@ -89,40 +89,70 @@ class ProcessApkUseCaseTest : ShouldSpec(
             blocked.opened shouldBe emptyList()
         }
 
-        should("rethrow a CancellationException from opening instead of returning Error") {
-            importer.addUnreadable(uri, CancellationException("cancelled"))
-            runCatching { useCase(uri) }.exceptionOrNull().shouldBeInstanceOf<CancellationException>()
+        should("return Error when opening throws a foreign CancellationException") {
+            importer.addUnreadable(uri, CancellationException("timed out"))
+            useCase(uri) shouldBe ApkProcessResult.Error
             importer.cachedFiles() shouldBe emptyList()
         }
 
-        should("delete the cache file when parsing is cancelled") {
+        should("return Error and delete the cache file when parsing throws a foreign CancellationException") {
             importer.addApk(uri, "com.example.app")
-            importer.beforeReading = { throw CancellationException("cancelled") }
-            runCatching { useCase(uri) }.exceptionOrNull().shouldBeInstanceOf<CancellationException>()
+            importer.beforeReading = { throw CancellationException("timed out") }
+            useCase(uri) shouldBe ApkProcessResult.Error
+            importer.cachedFiles() shouldBe emptyList()
+        }
+
+        should("rethrow a CancellationException from parsing when the caller is cancelled") {
+            importer.addApk(uri, "com.example.app")
+            lateinit var caller: Job
+            var returned = false
+            importer.beforeReading = {
+                caller.cancel()
+                throw CancellationException("cancelled")
+            }
+            coroutineScope {
+                caller =
+                    launch(start = CoroutineStart.LAZY) {
+                        useCase(uri)
+                        returned = true
+                    }
+                caller.join()
+            }
+            returned shouldBe false
+            caller.isCancelled shouldBe true
             importer.cachedFiles() shouldBe emptyList()
         }
 
         should("delete the cache file when the caller is cancelled before a Success is delivered") {
             importer.addApk(uri, "com.example.app")
             lateinit var caller: Job
+            var returned = false
             importer.beforeReading = { caller.cancel() }
             coroutineScope {
-                caller = launch(start = CoroutineStart.LAZY) { useCase(uri) }
+                caller =
+                    launch(start = CoroutineStart.LAZY) {
+                        useCase(uri)
+                        returned = true
+                    }
                 caller.join()
             }
+            returned shouldBe false
             caller.isCancelled shouldBe true
             importer.cachedFiles() shouldBe emptyList()
         }
 
         should("open nothing when the caller is cancelled before processing starts") {
             importer.addApk(uri, "com.example.app")
+            var returned = false
             val caller =
                 coroutineScope {
                     launch {
                         coroutineContext[Job]?.cancel()
                         useCase(uri)
+                        returned = true
                     }
                 }
+            returned shouldBe false
             caller.isCancelled shouldBe true
             importer.opened shouldBe emptyList()
             importer.cachedFiles() shouldBe emptyList()

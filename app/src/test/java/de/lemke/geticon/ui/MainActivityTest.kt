@@ -793,12 +793,17 @@ class MainActivityTest {
     }
 
     @Test
-    fun loadInstalledApps_cancellationException_doesNotCrash() {
+    fun loadInstalledApps_foreignCancellationException_showsErrorToast() {
         lookup.installedAppsResult = Result.failure(CancellationException("cancelled"))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             idleMainLooper()
             scenario.state shouldBe Lifecycle.State.RESUMED
-            ShadowToast.shownToastCount() shouldBe 0
+            ShadowToast.shownToastCount() shouldBe 1
+            ShadowToast.getTextOfLatestToast() shouldBe "Error"
+            scenario.onActivity { activity ->
+                ViewModelProvider(activity)[MainViewModel::class.java].installedApps.value shouldBe
+                    InstalledApps.Failed(handled = true)
+            }
         }
     }
 

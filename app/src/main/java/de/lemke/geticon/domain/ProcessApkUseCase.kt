@@ -65,8 +65,7 @@ class ProcessApkUseCase @Inject constructor(
             applicationInfo.sourceDir = path
             applicationInfo.publicSourceDir = path
             ApkProcessResult.Success(applicationInfo)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+        } catch (_: Exception) {
             ApkProcessResult.Error
         }
 }
