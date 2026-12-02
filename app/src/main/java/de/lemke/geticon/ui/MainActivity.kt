@@ -24,7 +24,6 @@ import android.os.Build.VERSION_CODES
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts.GetContent
 import androidx.activity.viewModels
 import androidx.annotation.VisibleForTesting
@@ -53,8 +52,8 @@ import de.lemke.commonutils.ui.utils.saveSearchAndActionMode
 import de.lemke.commonutils.ui.utils.setupHeaderAndNavRail
 import de.lemke.commonutils.ui.utils.showSoftInput
 import de.lemke.commonutils.ui.utils.singleLaunch
+import de.lemke.commonutils.ui.utils.singleLaunchActivity
 import de.lemke.commonutils.ui.utils.toast
-import de.lemke.commonutils.ui.utils.transformToActivity
 import de.lemke.geticon.BuildConfig
 import de.lemke.geticon.R
 import de.lemke.geticon.databinding.ActivityMainBinding
@@ -81,8 +80,6 @@ class MainActivity :
     private val viewModel: MainViewModel by viewModels()
 
     private val pickApkActivityResultLauncher = registerForSingleLaunchResult(GetContent()) { viewModel.onApkPicked(it) }
-    private var transitionView: View? = null
-
     private var isUIReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,11 +109,6 @@ class MainActivity :
         super.onSaveInstanceState(outState)
         if (!isUIReady) return
         outState.saveSearchAndActionMode(isSearchMode = binding.drawerLayout.isSearchMode)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        transitionView = null
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -168,18 +160,15 @@ class MainActivity :
     private fun onAppLookupResult(result: AppLookup.Result) {
         val handled =
             when (result) {
-                is AppLookup.Found -> openIcon(result.applicationInfo, transitionView)
+                is AppLookup.Found -> openIcon(result.applicationInfo)
                 AppLookup.NotFound -> true.also { toast(commonutilsR.string.commonutils_error_app_not_found) }
             }
         if (!handled) return
-        transitionView = null
         viewModel.onAppLookupHandled(result)
     }
 
-    private fun openIcon(
-        applicationInfo: ApplicationInfo,
-        transitionView: View? = null,
-    ): Boolean = transformToActivity(transitionView, Intent(this, IconActivity::class.java).putExtra(KEY_APPLICATION_INFO, applicationInfo))
+    private fun openIcon(applicationInfo: ApplicationInfo): Boolean =
+        singleLaunchActivity(Intent(this, IconActivity::class.java).putExtra(KEY_APPLICATION_INFO, applicationInfo))
 
     private fun applyFilter(query: String = "") {
         binding.appPicker.setSearchFilter(query) { binding.noEntryView.updateVisibility(it <= 0, binding.appPicker) }
@@ -232,18 +221,14 @@ class MainActivity :
             }
             hideSoftInputOnScroll()
             if (SDK_INT >= VERSION_CODES.R) configureImmBottomPadding(binding.drawerLayout)
-            setOnItemClickEventListener { view, appInfo -> onAppPickerItemClick(view, appInfo) }
+            setOnItemClickEventListener { _, appInfo -> onAppPickerItemClick(appInfo) }
         }
     }
 
-    private fun onAppPickerItemClick(
-        view: View?,
-        appInfo: AppInfo,
-    ): Boolean {
+    private fun onAppPickerItemClick(appInfo: AppInfo): Boolean {
         hideSoftInput()
         singleLaunch {
             if (viewModel.appLookup.value == AppLookup.Running) return@singleLaunch
-            transitionView = view
             viewModel.onAppSelected(appInfo.packageName)
         }
         return true

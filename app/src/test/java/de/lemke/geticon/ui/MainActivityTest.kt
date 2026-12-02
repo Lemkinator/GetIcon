@@ -57,7 +57,6 @@ import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
 import de.lemke.commonutils.ui.utils.COMMONUTILS_KEY_IS_SEARCH_MODE
-import de.lemke.commonutils.ui.utils.DEFAULT_TRANSITION_NAME
 import de.lemke.commonutils.ui.utils.singleLaunchActivity
 import de.lemke.commonutils.ui.widget.NoEntryView
 import de.lemke.geticon.R
@@ -148,13 +147,13 @@ class MainActivityTest {
     private fun clickApp(
         activity: MainActivity,
         packageName: String,
-    ): View {
-        val item =
-            activity.findViewById<ViewGroup>(R.id.appPicker).children.first {
+    ) {
+        activity
+            .findViewById<ViewGroup>(R.id.appPicker)
+            .children
+            .first {
                 (it.findViewById<ImageView>(androidx.picker.R.id.icon)?.tag as? AppInfo)?.packageName == packageName
-            }
-        item.performClick()
-        return item
+            }.performClick()
     }
 
     private fun drawerItem(
@@ -590,34 +589,33 @@ class MainActivityTest {
     }
 
     @Test
-    fun appTap_installedApp_transitionsFromTappedItem() {
+    fun appTap_installedApp_startsIconActivityPlainly() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             idleMainLooper()
-            lateinit var item: View
-            scenario.onActivity { activity -> item = clickApp(activity, activity.packageName) }
+            scenario.onActivity { activity -> clickApp(activity, activity.packageName) }
             idleMainLooper()
             scenario.onActivity { activity ->
-                shadowOf(activity).nextStartedActivity?.component?.className shouldBe IconActivity::class.java.name
-                item.transitionName shouldBe DEFAULT_TRANSITION_NAME
+                val started = shadowOf(activity).nextStartedActivityForResult
+                started?.intent?.component?.className shouldBe IconActivity::class.java.name
+                started?.options shouldBe null
             }
         }
     }
 
     @Test
-    fun appTap_activityStoppedBeforeLookupEnds_launchesWithoutTransition() {
+    fun appTap_activityStoppedBeforeLookupEnds_opensIconActivityAfterRestart() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             idleMainLooper()
             val activity = controller.get()
             val lookupGate = holdLookups()
-            val item = clickApp(activity, activity.packageName)
+            clickApp(activity, activity.packageName)
             controller.pause().stop()
             lookupGate.complete(Unit)
             idleMainLooper()
             controller.restart().start().resume()
             idleMainLooper()
             shadowOf(activity).nextStartedActivity?.component?.className shouldBe IconActivity::class.java.name
-            item.transitionName shouldBe null
         } finally {
             controller.destroy()
         }
@@ -643,16 +641,14 @@ class MainActivityTest {
     }
 
     @Test
-    fun appTap_secondAppTappedDuringLookup_opensFirstAppWithItsTransition() {
+    fun appTap_secondAppTappedDuringLookup_opensFirstApp() {
         addMissingApp()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             idleMainLooper()
-            lateinit var firstItem: View
-            lateinit var secondItem: View
             val lookupGate = holdLookups()
             scenario.onActivity { activity ->
-                firstItem = clickApp(activity, activity.packageName)
-                secondItem = clickApp(activity, MISSING_PACKAGE)
+                clickApp(activity, activity.packageName)
+                clickApp(activity, MISSING_PACKAGE)
             }
             lookupGate.complete(Unit)
             idleMainLooper()
@@ -666,8 +662,6 @@ class MainActivityTest {
                     )
                 applicationInfo?.packageName shouldBe activity.packageName
             }
-            firstItem.transitionName shouldBe DEFAULT_TRANSITION_NAME
-            secondItem.transitionName shouldBe null
             ShadowToast.shownToastCount() shouldBe 0
         }
     }
