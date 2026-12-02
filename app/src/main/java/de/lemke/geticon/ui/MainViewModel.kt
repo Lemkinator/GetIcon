@@ -22,6 +22,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.picker.model.AppInfoData
 import dagger.hilt.android.lifecycle.HiltViewModel
+import de.lemke.commonutils.coroutines.runCatchingContained
 import de.lemke.commonutils.domain.GetApplicationInfoUseCase
 import de.lemke.commonutils.domain.GetInstalledAppsUseCase
 import de.lemke.geticon.data.ApkImporter
@@ -30,8 +31,6 @@ import de.lemke.geticon.domain.ProcessApkUseCase
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.getAndUpdate
@@ -101,8 +100,7 @@ class MainViewModel @Inject constructor(
     }
 
     private suspend fun loadInstalledApps() {
-        runCatching { installedApps.value = InstalledApps.Loaded(getInstalledApps()) }.onFailure { e ->
-            currentCoroutineContext().ensureActive()
+        runCatchingContained { installedApps.value = InstalledApps.Loaded(getInstalledApps()) }.onFailure {
             installedApps.value = InstalledApps.Failed()
         }
     }

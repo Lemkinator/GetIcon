@@ -22,6 +22,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import de.lemke.commonutils.coroutines.runCatchingContained
 import de.lemke.commonutils.data.withRecentColor
 import de.lemke.commonutils.ui.utils.BitmapExport
 import de.lemke.commonutils.ui.utils.BitmapExportStateHolder
@@ -40,8 +41,6 @@ import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import java.io.File
 import javax.inject.Inject
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -115,7 +114,7 @@ class IconViewModel @Inject constructor(
             exitWith(IconExit.AppNotFound)
             return
         }
-        runCatching {
+        runCatchingContained {
             val recentForegroundColors = userSettings.recentForegroundColors
             val recentBackgroundColors = userSettings.recentBackgroundColors
             val style =
@@ -139,8 +138,7 @@ class IconViewModel @Inject constructor(
                     recentBackgroundColors = recentBackgroundColors,
                     isLoading = false,
                 )
-        }.onFailure { e ->
-            currentCoroutineContext().ensureActive()
+        }.onFailure {
             exitWith(IconExit.GenerateFailed)
         }
     }
