@@ -182,8 +182,11 @@ targeted message if `core.autocrlf=true` is detected.
 **After any change** — run the full local CI suite before declaring work done:
 
 ```powershell
-./gradlew spotlessCheck detektMain detektTest buildHealth lintDebug testDebugUnitTest koverVerifyDebug koverHtmlReportDebug verifyRoborazziDebug pixel9Api35DebugAndroidTest assembleRelease
+./gradlew spotlessCheck detektMain detektTest buildHealth testDebugUnitTest koverVerifyDebug koverHtmlReportDebug verifyRoborazziDebug pixel9Api35DebugAndroidTest assembleRelease
+./gradlew lintDebug
 ```
+
+`lintDebug` runs as its own Gradle call, never combined with other tasks and never while a second Gradle invocation runs in the same checkout. Lint's Kotlin analysis crashes in a busy daemon ("Error while resolving FirRegularClassImpl").
 
 If `spotlessCheck` fails, fix with `./gradlew spotlessApply` then re-run. Screenshot test failures (`verifyRoborazziDebug`) mean the code
 change broke a visual — do not analyze screenshots, ask the user to verify the changes.
