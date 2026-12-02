@@ -57,6 +57,7 @@ import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
 import de.lemke.commonutils.ui.utils.COMMONUTILS_KEY_IS_SEARCH_MODE
+import de.lemke.commonutils.ui.utils.DEFAULT_TRANSITION_NAME
 import de.lemke.commonutils.ui.utils.singleLaunchActivity
 import de.lemke.commonutils.ui.widget.NoEntryView
 import de.lemke.geticon.R
@@ -597,7 +598,7 @@ class MainActivityTest {
             idleMainLooper()
             scenario.onActivity { activity ->
                 shadowOf(activity).nextStartedActivity?.component?.className shouldBe IconActivity::class.java.name
-                item.transitionName shouldBe "commonUtilsActivityTransitionName"
+                item.transitionName shouldBe DEFAULT_TRANSITION_NAME
             }
         }
     }
@@ -665,7 +666,7 @@ class MainActivityTest {
                     )
                 applicationInfo?.packageName shouldBe activity.packageName
             }
-            firstItem.transitionName shouldBe "commonUtilsActivityTransitionName"
+            firstItem.transitionName shouldBe DEFAULT_TRANSITION_NAME
             secondItem.transitionName shouldBe null
             ShadowToast.shownToastCount() shouldBe 0
         }
