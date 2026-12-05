@@ -20,6 +20,7 @@ import android.app.Activity
 import android.app.SearchManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -864,7 +865,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun splash_rotationDuringLoad_staysThenLeaves() {
+    fun splash_restoredDuringLoad_staysThenLeaves() {
         val gate = holdLookups()
         val saved = Bundle()
         val first =
@@ -898,7 +899,32 @@ class MainActivityTest {
     }
 
     @Test
-    fun splash_rotationAfterLoad_leaves() {
+    fun splash_rotationDuringLoad_staysThenLeaves() {
+        val gate = holdLookups()
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe true
+            controller.configurationChange(
+                Configuration(controller.get().resources.configuration).apply { orientation = Configuration.ORIENTATION_LANDSCAPE },
+            )
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe true
+            gate.complete(Unit)
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_recreatedAfterLoad_leaves() {
         val controller =
             Robolectric
                 .buildActivity(MainActivity::class.java)
