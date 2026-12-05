@@ -41,7 +41,6 @@ import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
 import de.lemke.commonutils.ui.utils.collectState
-import de.lemke.commonutils.ui.utils.configureCommonUtilsSplashScreen
 import de.lemke.commonutils.ui.utils.onSingleLaunchItemSelected
 import de.lemke.commonutils.ui.utils.onboardIfNeeded
 import de.lemke.commonutils.ui.utils.popOverOrTransformToActivity
@@ -81,6 +80,7 @@ class MainActivity :
 
     private val pickApkActivityResultLauncher = registerForSingleLaunchResult(GetContent()) { viewModel.onApkPicked(it) }
     private var isUIReady = false
+    private var appListDisplay = AppListDisplay.Pending
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -92,11 +92,12 @@ class MainActivity :
             allowSkip = BuildConfig.FIRST_RUN_SKIPPABLE,
         ) ?: return
         prepareActivityTransformationFrom()
+        splashScreen.setKeepOnScreenCondition(::keepsSplash)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        configureCommonUtilsSplashScreen(splashScreen, binding.root) { !isUIReady }
         initDrawer()
         initAppPicker()
+        applyFilter()
         collectState(viewModel.installedApps, minActiveState = RESUMED) { if (it is InstalledApps.Failed) onInstalledAppsFailed(it) }
         collectState(viewModel.apkImport, minActiveState = RESUMED) { if (it is ApkImport.Result) onApkImportResult(it) }
         collectState(viewModel.installedApps) { renderInstalledApps(it) }
@@ -132,6 +133,9 @@ class MainActivity :
                 super.onOptionsItemSelected(item)
             }
         }
+
+    @VisibleForTesting(otherwise = PRIVATE)
+    internal fun keepsSplash(): Boolean = viewModel.installedApps.value.keepsSplash(appListDisplay)
 
     private fun renderInstalledApps(installedApps: InstalledApps) {
         val apps =
@@ -171,7 +175,10 @@ class MainActivity :
         singleLaunchActivity(Intent(this, IconActivity::class.java).putExtra(KEY_APPLICATION_INFO, applicationInfo))
 
     private fun applyFilter(query: String = "") {
-        binding.appPicker.setSearchFilter(query) { binding.noEntryView.updateVisibility(it <= 0, binding.appPicker) }
+        binding.appPicker.setSearchFilter(query) {
+            binding.noEntryView.updateVisibility(it <= 0, binding.appPicker)
+            if (it > 0 || query.isNotEmpty()) appListDisplay = AppListDisplay.Shown
+        }
     }
 
     private fun startSearch() =

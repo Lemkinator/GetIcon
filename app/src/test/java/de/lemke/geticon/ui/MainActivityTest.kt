@@ -751,6 +751,103 @@ class MainActivityTest {
     }
 
     @Test
+    fun splash_appListLoading_staysOnScreen() {
+        lookup.gate = CompletableDeferred()
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().keepsSplash() shouldBe true
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_appListShown_leaves() {
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().keepsSplash() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_appListEmpty_leaves() {
+        lookup.installedAppsResult = Result.success(emptyList())
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().keepsSplash() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_appListFailed_leaves() {
+        lookup.installedAppsResult = Result.failure(RuntimeException("test"))
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().keepsSplash() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_restoredSearchWithoutHits_leaves() {
+        settings.search = "no such app"
+        val saved = Bundle()
+        val first = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            idleMainLooper()
+            first.get().onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+            first.saveInstanceState(saved)
+        } finally {
+            first.destroy()
+        }
+        lookup.gate = CompletableDeferred()
+        val second =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create(saved)
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            second.get().keepsSplash() shouldBe true
+            lookup.gate?.complete(Unit)
+            idleMainLooper()
+            second.get().keepsSplash() shouldBe false
+        } finally {
+            second.destroy()
+        }
+    }
+
+    @Test
     fun loadInstalledApps_onError_showsErrorOnceAcrossRecreation() {
         lookup.installedAppsResult = Result.failure(RuntimeException("test"))
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
