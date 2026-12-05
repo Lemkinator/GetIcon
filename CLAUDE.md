@@ -103,8 +103,8 @@ ViewBinding enabled. ViewModels expose state only: activities collect each `Stat
 single-activity + Navigation Component was tried and reverted (buggy menu, leaky
 fragment transitions needing reflection, OneUI screens authored as activities).
 `MainActivity` (app picker) and `IconActivity` (preview/export) are separate
-activities; navigation between them uses shared-element activity transitions
-(`transformToActivity`).
+activities; navigation between them uses the platform default activity transitions
+(`singleLaunchActivity`).
 
 **First run** uses the common-utils onboarding flow: `onboardIfNeeded(...)` is the first
 call in `MainActivity.onCreate` (before inflating UI) and launches OOBE as a task-root
@@ -116,7 +116,7 @@ to bypass OOBE and measure Main + Icon only; production `release` keeps it `fals
 ## Key Patterns
 
 **External libraries dominate UI logic.** Many helpers
-(`prepareActivityTransformationFrom()`, `toast`, `exportBitmap`)
+(`singleLaunchActivity`, `toast`, `exportBitmap`)
 live in `io.github.lemkinator:common-utils`
 (imported as `de.lemke.commonutils`). When changing behavior, inspect
 call sites in `MainActivity.kt` / `IconActivity.kt` first.
@@ -151,9 +151,9 @@ These tools run as part of `./gradlew build`:
   `assertHiltTestRuleConventions()` (every Hilt test declares `@get:Rule(order = 0) val hiltRule = HiltTestRule(this)`),
   and enforces the launch latch through `assertLaunchLatchConventions()`: it bans raw activity launches and result registration by name, and a
   `show`/`showNow` call whose receiver is not `Snackbar`, `Toast`, `PopupMenu` or `TipPopup`. Launch through
-  `singleLaunchActivity`, `transformToActivity`, `popOverOrTransformToActivity` or `registerForSingleLaunchResult`; wrap taps in the
+  `singleLaunchActivity`, `popOverOrStartActivity` or `registerForSingleLaunchResult`; wrap taps in the
   input helpers (`onSingleLaunchClick`, `singleLaunchMenuItem`, `onSingleLaunchItemSelected`,
-  `singleLaunchSuspending`); show dialogs with `showOnce(tag)`. A drawer destination opens through `popOverOrTransformToActivity` (a pop-over when the device runs One UI and the launching activity's smallest width is at least 600dp, a container transform otherwise).
+  `singleLaunchSuspending`); show dialogs with `showOnce(tag)`. A drawer destination opens through `popOverOrStartActivity` (a pop-over when the device runs One UI and the launching activity's smallest width is at least 600dp, a plain start otherwise).
 
 **Hung unit tests in CI** — the `local-tests` step "Run local tests" has a 12-minute step timeout. Robolectric
 downloads the Android framework jars it needs into `~/.m2` on the first run on a machine, and on every CI run because CI has no

@@ -24,7 +24,6 @@ import android.os.Build.VERSION_CODES
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
-import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts.GetContent
 import androidx.activity.viewModels
 import androidx.annotation.VisibleForTesting
@@ -42,19 +41,17 @@ import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
 import de.lemke.commonutils.ui.utils.collectState
-import de.lemke.commonutils.ui.utils.configureCommonUtilsSplashScreen
 import de.lemke.commonutils.ui.utils.onSingleLaunchItemSelected
 import de.lemke.commonutils.ui.utils.onboardIfNeeded
-import de.lemke.commonutils.ui.utils.popOverOrTransformToActivity
-import de.lemke.commonutils.ui.utils.prepareActivityTransformationFrom
+import de.lemke.commonutils.ui.utils.popOverOrStartActivity
 import de.lemke.commonutils.ui.utils.registerForSingleLaunchResult
 import de.lemke.commonutils.ui.utils.restoreSearchAndActionMode
 import de.lemke.commonutils.ui.utils.saveSearchAndActionMode
 import de.lemke.commonutils.ui.utils.setupHeaderAndNavRail
 import de.lemke.commonutils.ui.utils.showSoftInput
 import de.lemke.commonutils.ui.utils.singleLaunch
+import de.lemke.commonutils.ui.utils.singleLaunchActivity
 import de.lemke.commonutils.ui.utils.toast
-import de.lemke.commonutils.ui.utils.transformToActivity
 import de.lemke.geticon.BuildConfig
 import de.lemke.geticon.R
 import de.lemke.geticon.databinding.ActivityMainBinding
@@ -81,9 +78,8 @@ class MainActivity :
     private val viewModel: MainViewModel by viewModels()
 
     private val pickApkActivityResultLauncher = registerForSingleLaunchResult(GetContent()) { viewModel.onApkPicked(it) }
-    private var transitionView: View? = null
-
     private var isUIReady = false
+    private var appListDisplay = AppListDisplay.Pending
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -94,12 +90,12 @@ class MainActivity :
             settings,
             allowSkip = BuildConfig.FIRST_RUN_SKIPPABLE,
         ) ?: return
-        prepareActivityTransformationFrom()
+        splashScreen.setKeepOnScreenCondition(::keepsSplash)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        configureCommonUtilsSplashScreen(splashScreen, binding.root) { !isUIReady }
         initDrawer()
         initAppPicker()
+        applyFilter()
         collectState(viewModel.installedApps, minActiveState = RESUMED) { if (it is InstalledApps.Failed) onInstalledAppsFailed(it) }
         collectState(viewModel.apkImport, minActiveState = RESUMED) { if (it is ApkImport.Result) onApkImportResult(it) }
         collectState(viewModel.installedApps) { renderInstalledApps(it) }
@@ -112,11 +108,6 @@ class MainActivity :
         super.onSaveInstanceState(outState)
         if (!isUIReady) return
         outState.saveSearchAndActionMode(isSearchMode = binding.drawerLayout.isSearchMode)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        transitionView = null
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -140,6 +131,8 @@ class MainActivity :
                 super.onOptionsItemSelected(item)
             }
         }
+
+    private fun keepsSplash(): Boolean = viewModel.installedApps.value.keepsSplash(appListDisplay)
 
     private fun renderInstalledApps(installedApps: InstalledApps) {
         val apps =
@@ -168,21 +161,21 @@ class MainActivity :
     private fun onAppLookupResult(result: AppLookup.Result) {
         val handled =
             when (result) {
-                is AppLookup.Found -> openIcon(result.applicationInfo, transitionView)
+                is AppLookup.Found -> openIcon(result.applicationInfo)
                 AppLookup.NotFound -> true.also { toast(commonutilsR.string.commonutils_error_app_not_found) }
             }
         if (!handled) return
-        transitionView = null
         viewModel.onAppLookupHandled(result)
     }
 
-    private fun openIcon(
-        applicationInfo: ApplicationInfo,
-        transitionView: View? = null,
-    ): Boolean = transformToActivity(transitionView, Intent(this, IconActivity::class.java).putExtra(KEY_APPLICATION_INFO, applicationInfo))
+    private fun openIcon(applicationInfo: ApplicationInfo): Boolean =
+        singleLaunchActivity(Intent(this, IconActivity::class.java).putExtra(KEY_APPLICATION_INFO, applicationInfo))
 
     private fun applyFilter(query: String = "") {
-        binding.appPicker.setSearchFilter(query) { binding.noEntryView.updateVisibility(it <= 0, binding.appPicker) }
+        binding.appPicker.setSearchFilter(query) {
+            binding.noEntryView.updateVisibility(it <= 0, binding.appPicker)
+            if (it > 0 || query.isNotEmpty()) appListDisplay = AppListDisplay.Settled
+        }
     }
 
     private fun startSearch() =
@@ -213,9 +206,9 @@ class MainActivity :
     internal fun onNavigationItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.extract_icon_from_apk_dest -> pickApkActivityResultLauncher.launch("application/vnd.android.package-archive")
-            R.id.commonutils_about_dest -> popOverOrTransformToActivity<CommonUtilsAboutActivity>(R.id.commonutils_about_dest)
-            R.id.commonutils_about_me_dest -> popOverOrTransformToActivity<CommonUtilsAboutMeActivity>(R.id.commonutils_about_me_dest)
-            R.id.commonutils_settings_dest -> popOverOrTransformToActivity<CommonUtilsSettingsActivity>(R.id.commonutils_settings_dest)
+            R.id.commonutils_about_dest -> popOverOrStartActivity<CommonUtilsAboutActivity>()
+            R.id.commonutils_about_me_dest -> popOverOrStartActivity<CommonUtilsAboutMeActivity>()
+            R.id.commonutils_settings_dest -> popOverOrStartActivity<CommonUtilsSettingsActivity>()
             R.id.leaks_dest -> openLeakCanary()
             else -> return false
         }
@@ -232,18 +225,14 @@ class MainActivity :
             }
             hideSoftInputOnScroll()
             if (SDK_INT >= VERSION_CODES.R) configureImmBottomPadding(binding.drawerLayout)
-            setOnItemClickEventListener { view, appInfo -> onAppPickerItemClick(view, appInfo) }
+            setOnItemClickEventListener { _, appInfo -> onAppPickerItemClick(appInfo) }
         }
     }
 
-    private fun onAppPickerItemClick(
-        view: View?,
-        appInfo: AppInfo,
-    ): Boolean {
+    private fun onAppPickerItemClick(appInfo: AppInfo): Boolean {
         hideSoftInput()
         singleLaunch {
             if (viewModel.appLookup.value == AppLookup.Running) return@singleLaunch
-            transitionView = view
             viewModel.onAppSelected(appInfo.packageName)
         }
         return true

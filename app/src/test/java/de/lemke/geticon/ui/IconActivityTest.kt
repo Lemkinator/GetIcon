@@ -175,7 +175,9 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
+                activity.onBackPressedDispatcher.hasEnabledCallbacks() shouldBe true
                 activity.onBackPressedDispatcher.onBackPressed()
+                activity.onBackPressedDispatcher.hasEnabledCallbacks() shouldBe false
                 inAppReview.calls shouldBe listOf(FakeInAppReview.Call.ShowOrFinish(activity))
             }
         }

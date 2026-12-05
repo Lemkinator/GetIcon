@@ -56,9 +56,6 @@ class IconActivityTest {
                     .putExtra(IconActivity.KEY_APPLICATION_INFO, appInfo),
             ).use { scenario ->
                 scenario.state.isAtLeast(Lifecycle.State.CREATED) shouldBe true
-                // setWindowTransparent(true) makes the window translucent on API 30+, which
-                // causes Espresso's RootViewPicker to never get window focus. Check visibility
-                // directly on the activity thread instead.
                 scenario.onActivity { activity ->
                     activity.findViewById<View>(R.id.icon).isShown shouldBe true
                 }

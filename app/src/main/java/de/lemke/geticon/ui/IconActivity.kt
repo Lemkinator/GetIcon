@@ -35,11 +35,9 @@ import de.lemke.commonutils.ui.utils.bindColorSwatch
 import de.lemke.commonutils.ui.utils.collectState
 import de.lemke.commonutils.ui.utils.launchBitmapExport
 import de.lemke.commonutils.ui.utils.onSingleLaunchClick
-import de.lemke.commonutils.ui.utils.prepareActivityTransformationTo
 import de.lemke.commonutils.ui.utils.registerForDocumentPick
-import de.lemke.commonutils.ui.utils.setCustomBackAnimation
-import de.lemke.commonutils.ui.utils.setWindowTransparent
 import de.lemke.commonutils.ui.utils.showColorPickerOnce
+import de.lemke.commonutils.ui.utils.showInAppReviewOnBack
 import de.lemke.commonutils.ui.utils.singleLaunch
 import de.lemke.commonutils.ui.utils.singleLaunchMenuItem
 import de.lemke.commonutils.ui.utils.toast
@@ -71,11 +69,10 @@ class IconActivity :
         registerForDocumentPick { viewModel.onDocumentPicked(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        prepareActivityTransformationTo()
         super.onCreate(savedInstanceState)
         binding = ActivityIconBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        setWindowTransparent(true)
+        showInAppReviewOnBack(inAppReview)
         initViews()
         collectState(viewModel.state) { renderState(it) }
         collectState(viewModel.export) { renderExportControls(it) }
@@ -105,7 +102,6 @@ class IconActivity :
     }
 
     private fun initViews() {
-        setCustomBackAnimation(binding.root, inAppReview = inAppReview)
         binding.icon.translateYWithAppBar(binding.root.appBarLayout, this)
         binding.icon.setOnLongClickListener { copyIcon() }
         binding.maskedCheckbox.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
@@ -137,7 +133,7 @@ class IconActivity :
                 IconExit.GenerateFailed -> R.string.error_icon_generation_failed
             }
         toast(message)
-        finishAfterTransition()
+        finish()
         viewModel.onExitHandled(reason)
     }
 

@@ -20,6 +20,7 @@ import android.app.Activity
 import android.app.SearchManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -51,13 +52,12 @@ import de.lemke.commonutils.data.SettingsRepository
 import de.lemke.commonutils.di.IoDispatcher
 import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.returnFromLaunchedScreen
-import de.lemke.commonutils.shouldBeContainerTransformTo
+import de.lemke.commonutils.shouldBePlainStartTo
 import de.lemke.commonutils.shouldBePopOverTo
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
 import de.lemke.commonutils.ui.utils.COMMONUTILS_KEY_IS_SEARCH_MODE
-import de.lemke.commonutils.ui.utils.DEFAULT_TRANSITION_NAME
 import de.lemke.commonutils.ui.utils.singleLaunchActivity
 import de.lemke.commonutils.ui.widget.NoEntryView
 import de.lemke.geticon.R
@@ -148,19 +148,22 @@ class MainActivityTest {
     private fun clickApp(
         activity: MainActivity,
         packageName: String,
-    ): View {
-        val item =
-            activity.findViewById<ViewGroup>(R.id.appPicker).children.first {
+    ) {
+        activity
+            .findViewById<ViewGroup>(R.id.appPicker)
+            .children
+            .first {
                 (it.findViewById<ImageView>(androidx.picker.R.id.icon)?.tag as? AppInfo)?.packageName == packageName
-            }
-        item.performClick()
-        return item
+            }.performClick()
     }
 
     private fun drawerItem(
         activity: MainActivity,
         itemId: Int,
     ) = activity.findViewById<DrawerNavigationView>(R.id.navigationView).findMenuItem(itemId) as MenuItemImpl
+
+    // While the keep condition holds, the splash-screen library cancels the first draw from a pre-draw listener on the content view.
+    private fun MainActivity.isSplashKept(): Boolean = findViewById<View>(android.R.id.content).viewTreeObserver.dispatchOnPreDraw()
 
     private fun holdLookups(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { lookup.gate = it }
 
@@ -292,6 +295,32 @@ class MainActivityTest {
     }
 
     @Test
+    fun appList_empty_showsNoResultsFoundInsteadOfList() {
+        lookup.installedAppsResult = Result.success(emptyList())
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NoEntryView>(R.id.noEntryView).visibility shouldBe View.VISIBLE
+                activity.findViewById<NoEntryView>(R.id.noEntryView).text shouldBe "No results found"
+                activity.findViewById<View>(R.id.appPicker).visibility shouldBe View.GONE
+            }
+        }
+    }
+
+    @Test
+    fun appList_failed_showsNoResultsFoundInsteadOfList() {
+        lookup.installedAppsResult = Result.failure(RuntimeException("test"))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NoEntryView>(R.id.noEntryView).visibility shouldBe View.VISIBLE
+                activity.findViewById<NoEntryView>(R.id.noEntryView).text shouldBe "No results found"
+                activity.findViewById<View>(R.id.appPicker).visibility shouldBe View.GONE
+            }
+        }
+    }
+
+    @Test
     fun apkImport_invalid_showsToastOnce() {
         importer.addDocument(Uri.parse("content://test"), "not an apk")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -317,9 +346,14 @@ class MainActivityTest {
             }
             idleMainLooper()
             scenario.onActivity { activity ->
-                val started = shadowOf(activity).nextStartedActivity!!
-                started.component!!.className shouldBe IconActivity::class.java.name
-                val extra = IntentCompat.getParcelableExtra(started, IconActivity.KEY_APPLICATION_INFO, ApplicationInfo::class.java)!!
+                val started = shadowOf(activity).nextStartedActivityForResult!!
+                started.shouldBePlainStart(IconActivity::class.java)
+                val extra =
+                    IntentCompat.getParcelableExtra(
+                        started.intent,
+                        IconActivity.KEY_APPLICATION_INFO,
+                        ApplicationInfo::class.java,
+                    )!!
                 extra.packageName shouldBe "com.test"
                 ViewModelProvider(activity)[MainViewModel::class.java].apkImport.value shouldBe ApkImport.Idle
             }
@@ -512,11 +546,7 @@ class MainActivityTest {
 
     private fun IntentForResult.shouldBePopOver(cls: Class<*>) = intent.shouldBePopOverTo(cls, options)
 
-    private fun IntentForResult.shouldBeContainerTransform(cls: Class<*>) {
-        intent.shouldBeContainerTransformTo(cls, options)
-        val singleTopFlag = intent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP
-        singleTopFlag shouldBe 0
-    }
+    private fun IntentForResult.shouldBePlainStart(cls: Class<*>) = intent.shouldBePlainStartTo(cls, options)
 
     @Test
     @Config(qualifiers = "sw600dp")
@@ -541,16 +571,16 @@ class MainActivityTest {
 
     @Test
     @Config(qualifiers = "sw600dp")
-    fun navItem_settings_nonOneUiTablet_keepsContainerTransform() {
+    fun navItem_settings_nonOneUiTablet_startsPlainly() {
         navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = false)
-            .shouldBeContainerTransform(CommonUtilsSettingsActivity::class.java)
+            .shouldBePlainStart(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw599dp")
-    fun navItem_settings_oneUiPhone_keepsContainerTransform() {
+    fun navItem_settings_oneUiPhone_startsPlainly() {
         navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = true)
-            .shouldBeContainerTransform(CommonUtilsSettingsActivity::class.java)
+            .shouldBePlainStart(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test
@@ -578,46 +608,31 @@ class MainActivityTest {
     }
 
     @Test
-    fun appTap_installedApp_opensIconActivity() {
+    fun appTap_installedApp_startsIconActivityPlainly() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity -> clickApp(activity, activity.packageName) }
             idleMainLooper()
             scenario.onActivity { activity ->
-                shadowOf(activity).nextStartedActivity?.component?.className shouldBe IconActivity::class.java.name
+                shadowOf(activity).nextStartedActivityForResult!!.shouldBePlainStart(IconActivity::class.java)
             }
         }
     }
 
     @Test
-    fun appTap_installedApp_transitionsFromTappedItem() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            idleMainLooper()
-            lateinit var item: View
-            scenario.onActivity { activity -> item = clickApp(activity, activity.packageName) }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                shadowOf(activity).nextStartedActivity?.component?.className shouldBe IconActivity::class.java.name
-                item.transitionName shouldBe DEFAULT_TRANSITION_NAME
-            }
-        }
-    }
-
-    @Test
-    fun appTap_activityStoppedBeforeLookupEnds_launchesWithoutTransition() {
+    fun appTap_activityStoppedBeforeLookupEnds_opensIconActivityAfterRestart() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             idleMainLooper()
             val activity = controller.get()
             val lookupGate = holdLookups()
-            val item = clickApp(activity, activity.packageName)
+            clickApp(activity, activity.packageName)
             controller.pause().stop()
             lookupGate.complete(Unit)
             idleMainLooper()
             controller.restart().start().resume()
             idleMainLooper()
             shadowOf(activity).nextStartedActivity?.component?.className shouldBe IconActivity::class.java.name
-            item.transitionName shouldBe null
         } finally {
             controller.destroy()
         }
@@ -643,16 +658,14 @@ class MainActivityTest {
     }
 
     @Test
-    fun appTap_secondAppTappedDuringLookup_opensFirstAppWithItsTransition() {
+    fun appTap_secondAppTappedDuringLookup_opensFirstApp() {
         addMissingApp()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             idleMainLooper()
-            lateinit var firstItem: View
-            lateinit var secondItem: View
             val lookupGate = holdLookups()
             scenario.onActivity { activity ->
-                firstItem = clickApp(activity, activity.packageName)
-                secondItem = clickApp(activity, MISSING_PACKAGE)
+                clickApp(activity, activity.packageName)
+                clickApp(activity, MISSING_PACKAGE)
             }
             lookupGate.complete(Unit)
             idleMainLooper()
@@ -666,8 +679,6 @@ class MainActivityTest {
                     )
                 applicationInfo?.packageName shouldBe activity.packageName
             }
-            firstItem.transitionName shouldBe DEFAULT_TRANSITION_NAME
-            secondItem.transitionName shouldBe null
             ShadowToast.shownToastCount() shouldBe 0
         }
     }
@@ -753,6 +764,194 @@ class MainActivityTest {
             scenario.onActivity { activity ->
                 activity.findViewById<View>(R.id.appPicker).getTag(oneuiDesignR.id.tag_rv_imm_bottom_padding_listener) shouldBe null
             }
+        }
+    }
+
+    @Test
+    fun splash_appListLoading_staysOnScreen() {
+        holdLookups()
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe true
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_appListSettled_leaves() {
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_appListEmpty_leaves() {
+        lookup.installedAppsResult = Result.success(emptyList())
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_appListFailed_leaves() {
+        lookup.installedAppsResult = Result.failure(RuntimeException("test"))
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_restoredSearchWithoutHits_leaves() {
+        settings.search = "no such app"
+        val saved = Bundle()
+        val first = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            idleMainLooper()
+            first.get().onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+            first.saveInstanceState(saved)
+        } finally {
+            first.destroy()
+        }
+        val gate = holdLookups()
+        val second =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create(saved)
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            second.get().isSplashKept() shouldBe true
+            gate.complete(Unit)
+            idleMainLooper()
+            second.get().isSplashKept() shouldBe false
+        } finally {
+            second.destroy()
+        }
+    }
+
+    @Test
+    fun splash_restoredDuringLoad_staysThenLeaves() {
+        val gate = holdLookups()
+        val saved = Bundle()
+        val first =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            first.get().isSplashKept() shouldBe true
+            first.saveInstanceState(saved)
+        } finally {
+            first.destroy()
+        }
+        val second =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create(saved)
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            second.get().isSplashKept() shouldBe true
+            gate.complete(Unit)
+            idleMainLooper()
+            second.get().isSplashKept() shouldBe false
+        } finally {
+            second.destroy()
+        }
+    }
+
+    @Test
+    fun splash_rotationDuringLoad_staysThenLeaves() {
+        val gate = holdLookups()
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe true
+            controller.configurationChange(
+                Configuration(controller.get().resources.configuration).apply { orientation = Configuration.ORIENTATION_LANDSCAPE },
+            )
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe true
+            gate.complete(Unit)
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_recreatedAfterLoad_leaves() {
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe false
+            controller.recreate()
+            idleMainLooper()
+            controller.get().isSplashKept() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_returnFromIconScreen_leaves() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity -> clickApp(activity, activity.packageName) }
+            idleMainLooper()
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            idleMainLooper()
+            scenario.onActivity { activity -> activity.isSplashKept() shouldBe false }
         }
     }
 
