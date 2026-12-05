@@ -291,6 +291,32 @@ class MainActivityTest {
     }
 
     @Test
+    fun appList_empty_showsNoResultsFoundInsteadOfList() {
+        lookup.installedAppsResult = Result.success(emptyList())
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NoEntryView>(R.id.noEntryView).visibility shouldBe View.VISIBLE
+                activity.findViewById<NoEntryView>(R.id.noEntryView).text shouldBe "No results found"
+                activity.findViewById<View>(R.id.appPicker).visibility shouldBe View.GONE
+            }
+        }
+    }
+
+    @Test
+    fun appList_failed_showsNoResultsFoundInsteadOfList() {
+        lookup.installedAppsResult = Result.failure(RuntimeException("test"))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NoEntryView>(R.id.noEntryView).visibility shouldBe View.VISIBLE
+                activity.findViewById<NoEntryView>(R.id.noEntryView).text shouldBe "No results found"
+                activity.findViewById<View>(R.id.appPicker).visibility shouldBe View.GONE
+            }
+        }
+    }
+
+    @Test
     fun apkImport_invalid_showsToastOnce() {
         importer.addDocument(Uri.parse("content://test"), "not an apk")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -316,9 +342,14 @@ class MainActivityTest {
             }
             idleMainLooper()
             scenario.onActivity { activity ->
-                val started = shadowOf(activity).nextStartedActivity!!
-                started.component!!.className shouldBe IconActivity::class.java.name
-                val extra = IntentCompat.getParcelableExtra(started, IconActivity.KEY_APPLICATION_INFO, ApplicationInfo::class.java)!!
+                val started = shadowOf(activity).nextStartedActivityForResult!!
+                started.shouldBePlainStart(IconActivity::class.java)
+                val extra =
+                    IntentCompat.getParcelableExtra(
+                        started.intent,
+                        IconActivity.KEY_APPLICATION_INFO,
+                        ApplicationInfo::class.java,
+                    )!!
                 extra.packageName shouldBe "com.test"
                 ViewModelProvider(activity)[MainViewModel::class.java].apkImport.value shouldBe ApkImport.Idle
             }
@@ -573,27 +604,13 @@ class MainActivityTest {
     }
 
     @Test
-    fun appTap_installedApp_opensIconActivity() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            idleMainLooper()
-            scenario.onActivity { activity -> clickApp(activity, activity.packageName) }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                shadowOf(activity).nextStartedActivity?.component?.className shouldBe IconActivity::class.java.name
-            }
-        }
-    }
-
-    @Test
     fun appTap_installedApp_startsIconActivityPlainly() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity -> clickApp(activity, activity.packageName) }
             idleMainLooper()
             scenario.onActivity { activity ->
-                val started = shadowOf(activity).nextStartedActivityForResult
-                started?.intent?.component?.className shouldBe IconActivity::class.java.name
-                started?.options shouldBe null
+                shadowOf(activity).nextStartedActivityForResult!!.shouldBePlainStart(IconActivity::class.java)
             }
         }
     }
@@ -748,7 +765,7 @@ class MainActivityTest {
 
     @Test
     fun splash_appListLoading_staysOnScreen() {
-        lookup.gate = CompletableDeferred()
+        holdLookups()
         val controller =
             Robolectric
                 .buildActivity(MainActivity::class.java)
@@ -825,7 +842,7 @@ class MainActivityTest {
         } finally {
             first.destroy()
         }
-        lookup.gate = CompletableDeferred()
+        val gate = holdLookups()
         val second =
             Robolectric
                 .buildActivity(MainActivity::class.java)
@@ -835,11 +852,77 @@ class MainActivityTest {
         try {
             idleMainLooper()
             second.get().keepsSplash() shouldBe true
-            lookup.gate?.complete(Unit)
+            gate.complete(Unit)
             idleMainLooper()
             second.get().keepsSplash() shouldBe false
         } finally {
             second.destroy()
+        }
+    }
+
+    @Test
+    fun splash_rotationDuringLoad_staysThenLeaves() {
+        val gate = holdLookups()
+        val saved = Bundle()
+        val first =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            first.get().keepsSplash() shouldBe true
+            first.saveInstanceState(saved)
+        } finally {
+            first.destroy()
+        }
+        val second =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create(saved)
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            second.get().keepsSplash() shouldBe true
+            gate.complete(Unit)
+            idleMainLooper()
+            second.get().keepsSplash() shouldBe false
+        } finally {
+            second.destroy()
+        }
+    }
+
+    @Test
+    fun splash_rotationAfterLoad_leaves() {
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().keepsSplash() shouldBe false
+            controller.recreate()
+            idleMainLooper()
+            controller.get().keepsSplash() shouldBe false
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun splash_returnFromIconScreen_leaves() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity -> clickApp(activity, activity.packageName) }
+            idleMainLooper()
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            idleMainLooper()
+            scenario.onActivity { activity -> activity.keepsSplash() shouldBe false }
         }
     }
 
