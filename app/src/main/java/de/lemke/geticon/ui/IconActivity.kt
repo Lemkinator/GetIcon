@@ -133,7 +133,7 @@ class IconActivity :
                 IconExit.GenerateFailed -> R.string.error_icon_generation_failed
             }
         toast(message)
-        finishAfterTransition()
+        finish()
         viewModel.onExitHandled(reason)
     }
 
