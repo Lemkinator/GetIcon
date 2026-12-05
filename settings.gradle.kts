@@ -27,7 +27,7 @@ pluginManagement {
         exclusiveContent {
             forRepository { gradlePluginPortal() }
             filter {
-                includeGroup("org.gradle.toolchains")
+                includeGroupAndSubgroups("org.gradle.toolchains")
                 includeGroup("com.mikepenz.aboutlibraries.plugin")
             }
         }
