@@ -51,7 +51,7 @@ import de.lemke.commonutils.data.SettingsRepository
 import de.lemke.commonutils.di.IoDispatcher
 import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.returnFromLaunchedScreen
-import de.lemke.commonutils.shouldBeContainerTransformTo
+import de.lemke.commonutils.shouldBePlainStartTo
 import de.lemke.commonutils.shouldBePopOverTo
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
@@ -511,11 +511,7 @@ class MainActivityTest {
 
     private fun IntentForResult.shouldBePopOver(cls: Class<*>) = intent.shouldBePopOverTo(cls, options)
 
-    private fun IntentForResult.shouldBeContainerTransform(cls: Class<*>) {
-        intent.shouldBeContainerTransformTo(cls, options)
-        val singleTopFlag = intent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP
-        singleTopFlag shouldBe 0
-    }
+    private fun IntentForResult.shouldBePlainStart(cls: Class<*>) = intent.shouldBePlainStartTo(cls, options)
 
     @Test
     @Config(qualifiers = "sw600dp")
@@ -540,16 +536,16 @@ class MainActivityTest {
 
     @Test
     @Config(qualifiers = "sw600dp")
-    fun navItem_settings_nonOneUiTablet_keepsContainerTransform() {
+    fun navItem_settings_nonOneUiTablet_startsPlainly() {
         navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = false)
-            .shouldBeContainerTransform(CommonUtilsSettingsActivity::class.java)
+            .shouldBePlainStart(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw599dp")
-    fun navItem_settings_oneUiPhone_keepsContainerTransform() {
+    fun navItem_settings_oneUiPhone_startsPlainly() {
         navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = true)
-            .shouldBeContainerTransform(CommonUtilsSettingsActivity::class.java)
+            .shouldBePlainStart(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test

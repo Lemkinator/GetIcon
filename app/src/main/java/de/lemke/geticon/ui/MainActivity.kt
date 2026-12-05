@@ -43,8 +43,7 @@ import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
 import de.lemke.commonutils.ui.utils.collectState
 import de.lemke.commonutils.ui.utils.onSingleLaunchItemSelected
 import de.lemke.commonutils.ui.utils.onboardIfNeeded
-import de.lemke.commonutils.ui.utils.popOverOrTransformToActivity
-import de.lemke.commonutils.ui.utils.prepareActivityTransformationFrom
+import de.lemke.commonutils.ui.utils.popOverOrStartActivity
 import de.lemke.commonutils.ui.utils.registerForSingleLaunchResult
 import de.lemke.commonutils.ui.utils.restoreSearchAndActionMode
 import de.lemke.commonutils.ui.utils.saveSearchAndActionMode
@@ -91,7 +90,6 @@ class MainActivity :
             settings,
             allowSkip = BuildConfig.FIRST_RUN_SKIPPABLE,
         ) ?: return
-        prepareActivityTransformationFrom()
         splashScreen.setKeepOnScreenCondition(::keepsSplash)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -209,9 +207,9 @@ class MainActivity :
     internal fun onNavigationItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.extract_icon_from_apk_dest -> pickApkActivityResultLauncher.launch("application/vnd.android.package-archive")
-            R.id.commonutils_about_dest -> popOverOrTransformToActivity<CommonUtilsAboutActivity>(R.id.commonutils_about_dest)
-            R.id.commonutils_about_me_dest -> popOverOrTransformToActivity<CommonUtilsAboutMeActivity>(R.id.commonutils_about_me_dest)
-            R.id.commonutils_settings_dest -> popOverOrTransformToActivity<CommonUtilsSettingsActivity>(R.id.commonutils_settings_dest)
+            R.id.commonutils_about_dest -> popOverOrStartActivity<CommonUtilsAboutActivity>()
+            R.id.commonutils_about_me_dest -> popOverOrStartActivity<CommonUtilsAboutMeActivity>()
+            R.id.commonutils_settings_dest -> popOverOrStartActivity<CommonUtilsSettingsActivity>()
             R.id.leaks_dest -> openLeakCanary()
             else -> return false
         }
