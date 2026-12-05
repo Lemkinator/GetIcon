@@ -161,6 +161,9 @@ class MainActivityTest {
         itemId: Int,
     ) = activity.findViewById<DrawerNavigationView>(R.id.navigationView).findMenuItem(itemId) as MenuItemImpl
 
+    // While the keep condition holds, the splash-screen library cancels the first draw from a pre-draw listener on the content view.
+    private fun MainActivity.isSplashKept(): Boolean = findViewById<View>(android.R.id.content).viewTreeObserver.dispatchOnPreDraw()
+
     private fun holdLookups(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { lookup.gate = it }
 
     @After
@@ -774,14 +777,14 @@ class MainActivityTest {
                 .resume()
         try {
             idleMainLooper()
-            controller.get().keepsSplash() shouldBe true
+            controller.get().isSplashKept() shouldBe true
         } finally {
             controller.destroy()
         }
     }
 
     @Test
-    fun splash_appListShown_leaves() {
+    fun splash_appListSettled_leaves() {
         val controller =
             Robolectric
                 .buildActivity(MainActivity::class.java)
@@ -790,7 +793,7 @@ class MainActivityTest {
                 .resume()
         try {
             idleMainLooper()
-            controller.get().keepsSplash() shouldBe false
+            controller.get().isSplashKept() shouldBe false
         } finally {
             controller.destroy()
         }
@@ -807,7 +810,7 @@ class MainActivityTest {
                 .resume()
         try {
             idleMainLooper()
-            controller.get().keepsSplash() shouldBe false
+            controller.get().isSplashKept() shouldBe false
         } finally {
             controller.destroy()
         }
@@ -824,7 +827,7 @@ class MainActivityTest {
                 .resume()
         try {
             idleMainLooper()
-            controller.get().keepsSplash() shouldBe false
+            controller.get().isSplashKept() shouldBe false
         } finally {
             controller.destroy()
         }
@@ -851,10 +854,10 @@ class MainActivityTest {
                 .resume()
         try {
             idleMainLooper()
-            second.get().keepsSplash() shouldBe true
+            second.get().isSplashKept() shouldBe true
             gate.complete(Unit)
             idleMainLooper()
-            second.get().keepsSplash() shouldBe false
+            second.get().isSplashKept() shouldBe false
         } finally {
             second.destroy()
         }
@@ -872,7 +875,7 @@ class MainActivityTest {
                 .resume()
         try {
             idleMainLooper()
-            first.get().keepsSplash() shouldBe true
+            first.get().isSplashKept() shouldBe true
             first.saveInstanceState(saved)
         } finally {
             first.destroy()
@@ -885,10 +888,10 @@ class MainActivityTest {
                 .resume()
         try {
             idleMainLooper()
-            second.get().keepsSplash() shouldBe true
+            second.get().isSplashKept() shouldBe true
             gate.complete(Unit)
             idleMainLooper()
-            second.get().keepsSplash() shouldBe false
+            second.get().isSplashKept() shouldBe false
         } finally {
             second.destroy()
         }
@@ -904,10 +907,10 @@ class MainActivityTest {
                 .resume()
         try {
             idleMainLooper()
-            controller.get().keepsSplash() shouldBe false
+            controller.get().isSplashKept() shouldBe false
             controller.recreate()
             idleMainLooper()
-            controller.get().keepsSplash() shouldBe false
+            controller.get().isSplashKept() shouldBe false
         } finally {
             controller.destroy()
         }
@@ -922,7 +925,7 @@ class MainActivityTest {
             scenario.moveToState(Lifecycle.State.CREATED)
             scenario.moveToState(Lifecycle.State.RESUMED)
             idleMainLooper()
-            scenario.onActivity { activity -> activity.keepsSplash() shouldBe false }
+            scenario.onActivity { activity -> activity.isSplashKept() shouldBe false }
         }
     }
 

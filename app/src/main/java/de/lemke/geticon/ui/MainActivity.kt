@@ -132,8 +132,7 @@ class MainActivity :
             }
         }
 
-    @VisibleForTesting(otherwise = PRIVATE)
-    internal fun keepsSplash(): Boolean = viewModel.installedApps.value.keepsSplash(appListDisplay)
+    private fun keepsSplash(): Boolean = viewModel.installedApps.value.keepsSplash(appListDisplay)
 
     private fun renderInstalledApps(installedApps: InstalledApps) {
         val apps =
@@ -175,7 +174,7 @@ class MainActivity :
     private fun applyFilter(query: String = "") {
         binding.appPicker.setSearchFilter(query) {
             binding.noEntryView.updateVisibility(it <= 0, binding.appPicker)
-            if (it > 0 || query.isNotEmpty()) appListDisplay = AppListDisplay.Shown
+            if (it > 0 || query.isNotEmpty()) appListDisplay = AppListDisplay.Settled
         }
     }
 

@@ -27,14 +27,14 @@ class AppListDisplayTest :
 
         should("keep the splash while loading, before display") { InstalledApps.Loading.keepsSplash(AppListDisplay.Pending) shouldBe true }
 
-        should("keep the splash while loading, after display") { InstalledApps.Loading.keepsSplash(AppListDisplay.Shown) shouldBe true }
+        should("keep the splash while loading, after display") { InstalledApps.Loading.keepsSplash(AppListDisplay.Settled) shouldBe true }
 
         should("keep the splash for a loaded list until displayed") {
             InstalledApps.Loaded(apps).keepsSplash(AppListDisplay.Pending) shouldBe true
         }
 
         should("release the splash for a loaded list once displayed") {
-            InstalledApps.Loaded(apps).keepsSplash(AppListDisplay.Shown) shouldBe false
+            InstalledApps.Loaded(apps).keepsSplash(AppListDisplay.Settled) shouldBe false
         }
 
         should("release the splash for an empty loaded list") {

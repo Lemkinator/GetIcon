@@ -18,7 +18,7 @@ package de.lemke.geticon.ui
 
 internal enum class AppListDisplay {
     Pending,
-    Shown,
+    Settled,
 }
 
 internal fun InstalledApps.keepsSplash(display: AppListDisplay): Boolean =
