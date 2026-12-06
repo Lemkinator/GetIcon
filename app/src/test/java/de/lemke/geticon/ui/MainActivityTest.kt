@@ -34,6 +34,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.picker.model.AppData.GridAppDataBuilder
 import androidx.picker.model.AppInfo
+import androidx.recyclerview.widget.RecyclerView
 import androidx.reflect.DeviceInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -92,6 +93,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.fakes.RoboMenuItem
 import org.robolectric.shadows.ShadowActivity.IntentForResult
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowToast
 import androidx.appcompat.R as appcompatR
 import de.lemke.commonutils.R as commonutilsR
@@ -952,6 +954,58 @@ class MainActivityTest {
             scenario.moveToState(Lifecycle.State.RESUMED)
             idleMainLooper()
             scenario.onActivity { activity -> activity.isSplashKept() shouldBe false }
+        }
+    }
+
+    private fun pickerSubmitCount(): Int =
+        ShadowLog.getLogsForTag("SeslAppPicker.SeslAppPickerGridView").count { it.msg.startsWith("submitList=") }
+
+    private fun MainActivity.pickerRowCount(): Int = findViewById<RecyclerView>(R.id.appPicker).adapter!!.itemCount
+
+    @Test
+    fun appList_sameListRedeliveredAfterRestart_isNotSubmittedAgain() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity -> activity.pickerRowCount() shouldBe 1 }
+            pickerSubmitCount() shouldBe 1
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            idleMainLooper()
+            pickerSubmitCount() shouldBe 1
+        }
+    }
+
+    @Test
+    fun appList_sameListInRecreatedActivity_isSubmitted() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            pickerSubmitCount() shouldBe 1
+            scenario.recreate()
+            idleMainLooper()
+            pickerSubmitCount() shouldBe 2
+            scenario.onActivity { activity ->
+                activity.pickerRowCount() shouldBe 1
+            }
+        }
+    }
+
+    @Test
+    fun appList_loadedAfterLoading_isSubmitted() {
+        val gate = holdLookups()
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+        try {
+            idleMainLooper()
+            controller.get().pickerRowCount() shouldBe 0
+            gate.complete(Unit)
+            idleMainLooper()
+            controller.get().pickerRowCount() shouldBe 1
+        } finally {
+            controller.destroy()
         }
     }
 

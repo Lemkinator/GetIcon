@@ -34,6 +34,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle.State.RESUMED
 import androidx.picker.model.AppInfo
+import androidx.picker.model.AppInfoData
 import androidx.picker.widget.SeslAppPickerView.Companion.ORDER_ASCENDING
 import dagger.hilt.android.AndroidEntryPoint
 import de.lemke.commonutils.data.SettingsRepository
@@ -80,6 +81,7 @@ class MainActivity :
     private val pickApkActivityResultLauncher = registerForSingleLaunchResult(GetContent()) { viewModel.onApkPicked(it) }
     private var isUIReady = false
     private var appListDisplay = AppListDisplay.Pending
+    private var submittedApps: List<AppInfoData>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -135,12 +137,18 @@ class MainActivity :
     private fun keepsSplash(): Boolean = viewModel.installedApps.value.keepsSplash(appListDisplay)
 
     private fun renderInstalledApps(installedApps: InstalledApps) {
-        val apps =
-            when (installedApps) {
-                is InstalledApps.Loaded -> installedApps.apps
-                InstalledApps.Loading, is InstalledApps.Failed -> emptyList()
+        when (installedApps) {
+            is InstalledApps.Loaded -> {
+                if (installedApps.apps === submittedApps) return
+                submittedApps = installedApps.apps
+                binding.appPicker.submitList(installedApps.apps)
             }
-        binding.appPicker.submitList(apps)
+
+            InstalledApps.Loading, is InstalledApps.Failed -> {
+                submittedApps = null
+                binding.appPicker.submitList(emptyList())
+            }
+        }
     }
 
     private fun onInstalledAppsFailed(failed: InstalledApps.Failed) {
