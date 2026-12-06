@@ -46,10 +46,7 @@ class ScrollBenchmark {
             setupBlock = {
                 pressHome()
                 startActivityAndSkipOnboarding()
-                device.waitAndFindObject(
-                    By.res(PACKAGE_NAME, "appPicker").hasDescendant(By.clazz("android.widget.TextView")),
-                    TIMEOUT_MS,
-                )
+                device.waitAndFindObject(APP_LIST_ITEM, TIMEOUT_MS)
             },
         ) {
             val picker = checkNotNull(device.findObject(By.res(PACKAGE_NAME, "appPicker"))) { "appPicker not found" }
