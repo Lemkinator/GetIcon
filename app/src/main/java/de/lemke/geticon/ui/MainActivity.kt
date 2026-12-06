@@ -34,6 +34,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle.State.RESUMED
 import androidx.picker.model.AppInfo
+import androidx.picker.model.AppInfoData
 import androidx.picker.widget.SeslAppPickerView.Companion.ORDER_ASCENDING
 import dagger.hilt.android.AndroidEntryPoint
 import de.lemke.commonutils.data.SettingsRepository
@@ -80,6 +81,8 @@ class MainActivity :
     private val pickApkActivityResultLauncher = registerForSingleLaunchResult(GetContent()) { viewModel.onApkPicked(it) }
     private var isUIReady = false
     private var appListDisplay = AppListDisplay.Pending
+    private var submittedApps: List<AppInfoData>? = null
+    private var holdsFullyDrawn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -91,6 +94,8 @@ class MainActivity :
             allowSkip = BuildConfig.FIRST_RUN_SKIPPABLE,
         ) ?: return
         splashScreen.setKeepOnScreenCondition(::keepsSplash)
+        fullyDrawnReporter.addReporter()
+        holdsFullyDrawn = true
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         initDrawer()
@@ -134,13 +139,26 @@ class MainActivity :
 
     private fun keepsSplash(): Boolean = viewModel.installedApps.value.keepsSplash(appListDisplay)
 
+    private fun reportFullyDrawnWhenSettled() {
+        if (!holdsFullyDrawn || keepsSplash()) return
+        holdsFullyDrawn = false
+        fullyDrawnReporter.removeReporter()
+    }
+
     private fun renderInstalledApps(installedApps: InstalledApps) {
-        val apps =
-            when (installedApps) {
-                is InstalledApps.Loaded -> installedApps.apps
-                InstalledApps.Loading, is InstalledApps.Failed -> emptyList()
+        when (installedApps) {
+            is InstalledApps.Loaded -> {
+                if (installedApps.apps === submittedApps) return
+                submittedApps = installedApps.apps
+                binding.appPicker.submitList(installedApps.apps)
             }
-        binding.appPicker.submitList(apps)
+
+            InstalledApps.Loading, is InstalledApps.Failed -> {
+                submittedApps = null
+                binding.appPicker.submitList(emptyList())
+            }
+        }
+        reportFullyDrawnWhenSettled()
     }
 
     private fun onInstalledAppsFailed(failed: InstalledApps.Failed) {
@@ -175,6 +193,7 @@ class MainActivity :
         binding.appPicker.setSearchFilter(query) {
             binding.noEntryView.updateVisibility(it <= 0, binding.appPicker)
             if (it > 0 || query.isNotEmpty()) appListDisplay = AppListDisplay.Settled
+            reportFullyDrawnWhenSettled()
         }
     }
 

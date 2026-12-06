@@ -18,6 +18,7 @@ package de.lemke.geticon.benchmarks
 
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
@@ -27,6 +28,7 @@ import java.io.File
 
 const val PACKAGE_NAME = "de.lemke.geticon"
 const val TIMEOUT_MS = 5_000L
+val APP_LIST_ITEM: BySelector = By.res(PACKAGE_NAME, "appPicker").hasDescendant(By.clazz("android.widget.TextView"))
 private const val GESTURE_MARGIN_DIVISOR = 5
 private const val MAX_NAME_PART = 60
 private val PATH_ILLEGAL = Regex("[^A-Za-z0-9._-]+")

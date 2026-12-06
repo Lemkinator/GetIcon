@@ -55,5 +55,6 @@ class StartupBenchmark {
             setupBlock = { pressHome() },
         ) {
             startActivityAndSkipOnboarding()
+            device.waitAndFindObject(APP_LIST_ITEM, TIMEOUT_MS)
         }
 }
