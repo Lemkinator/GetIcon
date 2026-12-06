@@ -82,6 +82,7 @@ class MainActivity :
     private var isUIReady = false
     private var appListDisplay = AppListDisplay.Pending
     private var submittedApps: List<AppInfoData>? = null
+    private var holdsFullyDrawn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -93,6 +94,8 @@ class MainActivity :
             allowSkip = BuildConfig.FIRST_RUN_SKIPPABLE,
         ) ?: return
         splashScreen.setKeepOnScreenCondition(::keepsSplash)
+        fullyDrawnReporter.addReporter()
+        holdsFullyDrawn = true
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         initDrawer()
@@ -136,6 +139,12 @@ class MainActivity :
 
     private fun keepsSplash(): Boolean = viewModel.installedApps.value.keepsSplash(appListDisplay)
 
+    private fun reportFullyDrawnWhenSettled() {
+        if (!holdsFullyDrawn || keepsSplash()) return
+        holdsFullyDrawn = false
+        fullyDrawnReporter.removeReporter()
+    }
+
     private fun renderInstalledApps(installedApps: InstalledApps) {
         when (installedApps) {
             is InstalledApps.Loaded -> {
@@ -149,6 +158,7 @@ class MainActivity :
                 binding.appPicker.submitList(emptyList())
             }
         }
+        reportFullyDrawnWhenSettled()
     }
 
     private fun onInstalledAppsFailed(failed: InstalledApps.Failed) {
@@ -183,6 +193,7 @@ class MainActivity :
         binding.appPicker.setSearchFilter(query) {
             binding.noEntryView.updateVisibility(it <= 0, binding.appPicker)
             if (it > 0 || query.isNotEmpty()) appListDisplay = AppListDisplay.Settled
+            reportFullyDrawnWhenSettled()
         }
     }
 

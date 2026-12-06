@@ -837,6 +837,59 @@ class MainActivityTest {
     }
 
     @Test
+    fun fullyDrawn_appListSettled_reported() {
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+                .visible()
+        try {
+            idleMainLooper()
+            controller.get().fullyDrawnReporter.isFullyDrawnReported shouldBe true
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun fullyDrawn_appListEmpty_reported() {
+        lookup.installedAppsResult = Result.success(emptyList())
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+                .visible()
+        try {
+            idleMainLooper()
+            controller.get().fullyDrawnReporter.isFullyDrawnReported shouldBe true
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun fullyDrawn_appListFailed_reported() {
+        lookup.installedAppsResult = Result.failure(RuntimeException("test"))
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+                .visible()
+        try {
+            idleMainLooper()
+            controller.get().fullyDrawnReporter.isFullyDrawnReported shouldBe true
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
     fun splash_restoredSearchWithoutHits_leaves() {
         settings.search = "no such app"
         val saved = Bundle()
