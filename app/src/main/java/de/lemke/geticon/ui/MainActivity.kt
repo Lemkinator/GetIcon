@@ -79,7 +79,6 @@ class MainActivity :
     private val viewModel: MainViewModel by viewModels()
 
     private val pickApkActivityResultLauncher = registerForSingleLaunchResult(GetContent()) { viewModel.onApkPicked(it) }
-    private var isUIReady = false
     private var appListDisplay = AppListDisplay.Pending
     private var submittedApps: List<AppInfoData>? = null
     private var holdsFullyDrawn = false
@@ -106,12 +105,10 @@ class MainActivity :
         collectState(viewModel.installedApps) { renderInstalledApps(it) }
         collectState(viewModel.appLookup, minActiveState = RESUMED) { if (it is AppLookup.Result) onAppLookupResult(it) }
         savedInstanceState?.restoreSearchAndActionMode(onSearchMode = { startSearch() })
-        isUIReady = true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (!isUIReady) return
         outState.saveSearchAndActionMode(isSearchMode = binding.drawerLayout.isSearchMode)
     }
 

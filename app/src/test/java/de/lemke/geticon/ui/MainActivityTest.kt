@@ -217,19 +217,6 @@ class MainActivityTest {
     }
 
     @Test
-    fun onSaveInstanceState_onboardingRequired_savesNoSearchMode() {
-        settings.lastVersionCode = -1
-        val controller = Robolectric.buildActivity(MainActivity::class.java).create()
-        try {
-            val outState = Bundle()
-            controller.saveInstanceState(outState)
-            outState.containsKey(COMMONUTILS_KEY_IS_SEARCH_MODE) shouldBe false
-        } finally {
-            controller.destroy()
-        }
-    }
-
-    @Test
     fun onNewIntent_actionSearch_setsQuery() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
