@@ -23,6 +23,7 @@ import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -93,6 +94,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.fakes.RoboMenuItem
 import org.robolectric.shadows.ShadowActivity.IntentForResult
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowToast
 import androidx.appcompat.R as appcompatR
@@ -837,6 +839,35 @@ class MainActivityTest {
             controller.get().fullyDrawnReporter.isFullyDrawnReported shouldBe true
         } finally {
             controller.destroy()
+        }
+    }
+
+    @Test
+    fun fullyDrawn_appListLoading_notReportedUntilSettled() {
+        val gate = holdLookups()
+        // The splash pre-draw listener cancels every frame while the list loads; an unpaused choreographer
+        // queues each next frame as already due, so idle() never ends. Paused, idleFor(frame) steps one vsync.
+        ShadowChoreographer.setPaused(true)
+        val controller =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create()
+                .start()
+                .resume()
+                .visible()
+        val looper = shadowOf(Looper.getMainLooper())
+        val frame = ShadowChoreographer.getFrameDelay()
+        try {
+            idleMainLooper()
+            looper.idleFor(frame)
+            controller.get().fullyDrawnReporter.isFullyDrawnReported shouldBe false
+            gate.complete(Unit)
+            idleMainLooper()
+            looper.idleFor(frame)
+            controller.get().fullyDrawnReporter.isFullyDrawnReported shouldBe true
+        } finally {
+            controller.destroy()
+            ShadowChoreographer.setPaused(false)
         }
     }
 
