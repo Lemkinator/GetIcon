@@ -20,8 +20,8 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import de.lemke.commonutils.data.DefaultPackageLookup
-import de.lemke.commonutils.data.PackageLookup
+import de.lemke.geticon.data.DefaultPackageLookup
+import de.lemke.geticon.data.PackageLookup
 
 @Module
 @InstallIn(SingletonComponent::class)

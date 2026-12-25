@@ -94,7 +94,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.fakes.RoboMenuItem
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
-import de.lemke.commonutils.R as commonutilsR
+import de.lemke.commonutils.android.R as commonutilsAndroidR
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -189,7 +189,7 @@ class IconActivityTest {
             idleMainLooper()
             scenario.onActivity { activity ->
                 ShadowToast.shownToastCount() shouldBe 1
-                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(commonutilsR.string.commonutils_error_app_not_found)
+                ShadowToast.getTextOfLatestToast() shouldBe "App not found"
                 activity.isFinishing shouldBe true
                 ViewModelProvider(activity)[IconViewModel::class.java].exit.value shouldBe IconExit.None
             }
@@ -530,7 +530,7 @@ class IconActivityTest {
             scenario.onActivity { activity ->
                 shadowOf(activity).nextStartedActivity shouldBe null
                 ShadowToast.getTextOfLatestToast() shouldBe
-                    activity.getString(commonutilsR.string.commonutils_error_share_content_not_supported_on_device)
+                    activity.getString(commonutilsAndroidR.string.commonutils_error_share_content_not_supported_on_device)
             }
         }
     }
@@ -669,7 +669,7 @@ class IconActivityTest {
             }
             idleMainLooper()
             scenario.onActivity { activity ->
-                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(commonutilsR.string.commonutils_copied_to_clipboard)
+                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(commonutilsAndroidR.string.commonutils_copied_to_clipboard)
                 val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip!!
                 val uri = clip.getItemAt(0).uri
                 clip.description.label shouldBe "icon"
@@ -710,7 +710,7 @@ class IconActivityTest {
             scenario.onActivity { activity ->
                 activity.getSystemService(ClipboardManager::class.java).hasPrimaryClip() shouldBe false
                 ShadowToast.getTextOfLatestToast() shouldBe
-                    activity.getString(commonutilsR.string.commonutils_error_share_content_not_supported_on_device)
+                    activity.getString(commonutilsAndroidR.string.commonutils_error_share_content_not_supported_on_device)
             }
         }
     }

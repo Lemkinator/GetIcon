@@ -21,7 +21,6 @@
 
     <!--Override commonutils strings-->
     <string name="commonutils_app_description" translatable="false" tools:ignore="UnusedResources">@string/app_description</string>
-    <string name="commonutils_about_app" translatable="false">@string/about_app</string>
     <string name="commonutils_email" translatable="false" tools:ignore="UnusedResources">geticon@leonard-lemke.com</string>
     <string name="commonutils_privacy_website" translatable="false" tools:ignore="UnusedResources">https://www.leonard-lemke.com/apps/geticon/privacy-policy</string>
 
@@ -34,4 +33,9 @@
     <string name="app_icon">App icon</string>
     <string name="app_icon_of">%1$s icon</string>
 
+    <string name="color">Color</string>
+    <string name="masked">Masked</string>
+    <string name="search_apps">Search Apps</string>
+    <string name="error_app_not_found">App not found</string>
+    <string name="error_no_valid_file_selected">No valid file selected</string>
 </resources>

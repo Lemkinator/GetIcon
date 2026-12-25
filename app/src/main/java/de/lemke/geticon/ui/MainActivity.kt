@@ -66,7 +66,7 @@ import dev.oneuiproject.oneui.layout.startSearchMode
 import dev.oneuiproject.oneui.recyclerview.ktx.configureImmBottomPadding
 import dev.oneuiproject.oneui.recyclerview.ktx.hideSoftInputOnScroll
 import javax.inject.Inject
-import de.lemke.commonutils.R as commonutilsR
+import de.lemke.commonutils.android.R as commonutilsAndroidR
 
 @AndroidEntryPoint
 class MainActivity :
@@ -160,7 +160,7 @@ class MainActivity :
 
     private fun onInstalledAppsFailed(failed: InstalledApps.Failed) {
         if (failed.handled) return
-        toast(commonutilsR.string.commonutils_error)
+        toast(commonutilsAndroidR.string.commonutils_error)
         viewModel.onInstalledAppsFailureHandled()
     }
 
@@ -168,7 +168,7 @@ class MainActivity :
         val handled =
             when (result) {
                 is ApkImport.Imported -> openIcon(result.applicationInfo)
-                ApkImport.Invalid -> true.also { toast(commonutilsR.string.commonutils_error_no_valid_file_selected) }
+                ApkImport.Invalid -> true.also { toast(R.string.error_no_valid_file_selected) }
             }
         if (handled) viewModel.onApkImportHandled(result)
     }
@@ -177,7 +177,7 @@ class MainActivity :
         val handled =
             when (result) {
                 is AppLookup.Found -> openIcon(result.applicationInfo)
-                AppLookup.NotFound -> true.also { toast(commonutilsR.string.commonutils_error_app_not_found) }
+                AppLookup.NotFound -> true.also { toast(R.string.error_app_not_found) }
             }
         if (!handled) return
         viewModel.onAppLookupHandled(result)
@@ -197,7 +197,7 @@ class MainActivity :
     private fun startSearch() =
         binding.drawerLayout.startSearchMode(
             onStart = {
-                it.queryHint = getString(commonutilsR.string.commonutils_search_apps)
+                it.queryHint = getString(R.string.search_apps)
                 it.setQuery(settings.search, false)
                 it.showSoftInput()
             },

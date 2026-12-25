@@ -51,7 +51,6 @@ import dev.oneuiproject.oneui.ktx.hideSoftInput
 import dev.oneuiproject.oneui.ktx.onProgressChanged
 import java.util.Locale
 import javax.inject.Inject
-import de.lemke.commonutils.R as commonutilsR
 
 @AndroidEntryPoint
 class IconActivity :
@@ -129,7 +128,7 @@ class IconActivity :
     private fun onExit(reason: IconExit.Reason) {
         val message =
             when (reason) {
-                IconExit.AppNotFound -> commonutilsR.string.commonutils_error_app_not_found
+                IconExit.AppNotFound -> R.string.error_app_not_found
                 IconExit.GenerateFailed -> R.string.error_icon_generation_failed
             }
         toast(message)

@@ -23,10 +23,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.picker.model.AppInfoData
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.lemke.commonutils.coroutines.runCatchingContained
-import de.lemke.commonutils.domain.GetApplicationInfoUseCase
-import de.lemke.commonutils.domain.GetInstalledAppsUseCase
 import de.lemke.geticon.data.ApkImporter
 import de.lemke.geticon.domain.ApkProcessResult
+import de.lemke.geticon.domain.GetApplicationInfoUseCase
+import de.lemke.geticon.domain.GetInstalledAppsUseCase
 import de.lemke.geticon.domain.ProcessApkUseCase
 import java.io.File
 import javax.inject.Inject

@@ -77,18 +77,21 @@ Layered architecture (data/domain/ui) with ViewModels per activity:
 - **`data/`** — `UserSettings`: a common-utils `SettingsRepository` subclass,
   SharedPreferences-backed (icon size, mask, colors); `IconRenderer`: loads an app
   label, and draws an app icon in an `IconStyle` and reports its `IconKind`; `ApkImporter`: creates the cache
-  file, opens the picked document, parses the copied APK and checks for or deletes a cached APK
-- **`domain/`** — thin use cases: `GenerateIconUseCase`, `ProcessApkUseCase`. `domain/model/` holds
+  file, opens the picked document, parses the copied APK and checks for or deletes a cached APK; `PackageLookup`:
+  lists the installed launcher apps and looks a package up by name
+- **`domain/`** — thin use cases: `GenerateIconUseCase`, `ProcessApkUseCase`, `GetInstalledAppsUseCase`,
+  `GetApplicationInfoUseCase`. `domain/model/` holds
   the value types the data layer shares (`IconStyle`, `IconKind`, `RenderedIcon`).
 - **`ui/`** — two activities + two ViewModels: `MainActivity` / `MainViewModel`
-  (app picker + APK import), `IconActivity` / `IconViewModel` (icon preview + export)
+  (app picker + APK import), `IconActivity` / `IconViewModel` (icon preview + export). `ui/widget/AppPickerStrategy`
+  is named as text in `activity_main.xml` (`app:strategy`).
 - **`App.kt`** — `@HiltAndroidApp` entry point; injects `settings: SettingsRepository`
   and in `onCreate()` calls `settings.applyDarkMode()` and sets up the common-utils About and Settings screens
   (`settingsPreferences` lists the preference XMLs), so a process restored on either screen still has them
 - **`di/`** — Hilt modules. `SettingsModule.kt` holds `SettingsProvideModule`
   (`@Provides @Singleton` builds the single `UserSettings` instance) and
   `SettingsBindModule` (`@Binds` redirects `SettingsRepository`-typed requests
-  to that instance). `PackageLookupModule` binds the common-utils `PackageLookup` to
+  to that instance). `PackageLookupModule` binds `PackageLookup` to
   `DefaultPackageLookup`; `AppCoroutinesModule` includes the common-utils `CommonUtilsCoroutinesModule` (dispatcher and application-scope
   qualifiers); `BitmapExporterModule` provides `DefaultBitmapExporter`, which writes
   the icon to a public directory, a picked document, the clipboard cache or the share cache
@@ -117,12 +120,13 @@ to bypass OOBE and measure Main + Icon only; production `release` keeps it `fals
 
 **External libraries dominate UI logic.** Many helpers
 (`singleLaunchActivity`, `toast`, `exportBitmap`)
-live in `io.github.lemkinator:common-utils`
+live in `io.github.lemkinator:common-utils-app`, which brings `common-utils-android` with it
 (imported as `de.lemke.commonutils`). When changing behavior, inspect
 call sites in `MainActivity.kt` / `IconActivity.kt` first.
 
 **Resource aliasing** — code imports
-`de.lemke.commonutils.R as commonutilsR` alongside the app's own `R`.
+`de.lemke.commonutils.R as commonutilsR` alongside the app's own `R`, and `de.lemke.commonutils.android.R as
+commonutilsAndroidR` for the texts and colors of `common-utils-android` (R classes are non-transitive).
 Be aware when touching resource IDs.
 
 ## Static Analysis
@@ -226,8 +230,8 @@ store, so defaults come from `UserSettings`'s own production delegates — no du
 default values, no manual reset helpers, no per-field mock stubs.
 
 The only canonical way to get a fresh store in a test is `freshTestPreferences()` — published by
-common-utils from `lib/src/testFixtures` (`testImplementation(testFixtures(libs.common.utils))` /
-`androidTestImplementation(testFixtures(libs.common.utils))`). It returns a UUID-named
+common-utils from `common-utils-app/src/testFixtures` (`testImplementation(testFixtures(libs.common.utils.app))` /
+`androidTestImplementation(testFixtures(libs.common.utils.app))`). It returns a UUID-named
 `SharedPreferences` file, fresh by construction — no manual `.edit().clear()`, no caller-supplied
 names, no collision risk on a reused GMD device. Test code never calls `getSharedPreferences(...)`
 or `PreferenceManager.getDefaultSharedPreferences(...)` directly.
@@ -242,7 +246,7 @@ or `PreferenceManager.getDefaultSharedPreferences(...)` directly.
   `SharedPreferences`, so if Hilt's KSP aggregation ever silently drops this module for either
   consumer, that test turns red instead of failing silently.
 - **`FakeSharedPreferences`** (published by common-utils from
-  `lib/src/testFixtures/java/de/lemke/commonutils/data/FakeSharedPreferences.kt`) — a pure-JVM
+  `common-utils-app/src/testFixtures/java/de/lemke/commonutils/data/FakeSharedPreferences.kt`) — a pure-JVM
   double used only by the one Kotest spec with no Context (`IconViewModelTest`); everywhere else
   Robolectric's real `SharedPreferences` (via the module above) or a Context-backed file
   (`UserSettingsTest` and `IconViewModelSaveTest`, using `freshTestPreferences()` directly) is used instead.
