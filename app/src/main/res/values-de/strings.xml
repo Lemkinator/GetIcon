@@ -26,4 +26,9 @@
     <string name="app_icon">App-Icon</string>
     <string name="app_icon_of">Icon von %1$s</string>
 
+    <string name="color">Farbe</string>
+    <string name="masked">Maskiert</string>
+    <string name="search_apps">Apps suchen</string>
+    <string name="error_app_not_found">App nicht gefunden</string>
+    <string name="error_no_valid_file_selected">Keine gültige Datei ausgewählt</string>
 </resources>

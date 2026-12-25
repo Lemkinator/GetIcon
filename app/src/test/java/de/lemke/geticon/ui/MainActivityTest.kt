@@ -48,8 +48,6 @@ import dagger.hilt.android.testing.HiltTestApplication
 import dagger.hilt.android.testing.UninstallModules
 import de.lemke.commonutils.HiltTestRule
 import de.lemke.commonutils.bypassOobe
-import de.lemke.commonutils.data.FakePackageLookup
-import de.lemke.commonutils.data.PackageLookup
 import de.lemke.commonutils.data.SettingsRepository
 import de.lemke.commonutils.di.IoDispatcher
 import de.lemke.commonutils.idleMainLooper
@@ -65,6 +63,8 @@ import de.lemke.commonutils.ui.widget.NoEntryView
 import de.lemke.geticon.R
 import de.lemke.geticon.data.ApkImporter
 import de.lemke.geticon.data.FakeApkImporter
+import de.lemke.geticon.data.FakePackageLookup
+import de.lemke.geticon.data.PackageLookup
 import de.lemke.geticon.di.ApkImporterModule
 import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.PackageLookupModule
@@ -98,7 +98,7 @@ import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowToast
 import androidx.appcompat.R as appcompatR
-import de.lemke.commonutils.R as commonutilsR
+import de.lemke.commonutils.android.R as commonutilsAndroidR
 import dev.oneuiproject.oneui.design.R as oneuiDesignR
 
 @HiltAndroidTest
@@ -321,7 +321,7 @@ class MainActivityTest {
             idleMainLooper()
             scenario.onActivity { activity ->
                 ShadowToast.shownToastCount() shouldBe 1
-                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(commonutilsR.string.commonutils_error_no_valid_file_selected)
+                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(R.string.error_no_valid_file_selected)
                 ViewModelProvider(activity)[MainViewModel::class.java].apkImport.value shouldBe ApkImport.Idle
             }
         }
@@ -367,7 +367,7 @@ class MainActivityTest {
             val recreated = controller.get()
             recreated shouldNotBeSameInstanceAs paused
             ShadowToast.shownToastCount() shouldBe 1
-            ShadowToast.getTextOfLatestToast() shouldBe recreated.getString(commonutilsR.string.commonutils_error_no_valid_file_selected)
+            ShadowToast.getTextOfLatestToast() shouldBe recreated.getString(R.string.error_no_valid_file_selected)
             ViewModelProvider(recreated)[MainViewModel::class.java].apkImport.value shouldBe ApkImport.Idle
         } finally {
             controller.destroy()
@@ -741,7 +741,7 @@ class MainActivityTest {
             scenario.onActivity { activity -> clickApp(activity, MISSING_PACKAGE) }
             idleMainLooper()
             scenario.onActivity { activity ->
-                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(commonutilsR.string.commonutils_error_app_not_found)
+                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(R.string.error_app_not_found)
             }
         }
     }
@@ -1088,7 +1088,7 @@ class MainActivityTest {
             scenario.state shouldBe Lifecycle.State.RESUMED
             scenario.onActivity { activity ->
                 ShadowToast.shownToastCount() shouldBe 1
-                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(commonutilsR.string.commonutils_error)
+                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(commonutilsAndroidR.string.commonutils_error)
                 ViewModelProvider(activity)[MainViewModel::class.java].installedApps.value shouldBe
                     InstalledApps.Failed(handled = true)
             }
@@ -1111,7 +1111,7 @@ class MainActivityTest {
             controller.restart().start().resume()
             idleMainLooper()
             ShadowToast.shownToastCount() shouldBe 1
-            ShadowToast.getTextOfLatestToast() shouldBe controller.get().getString(commonutilsR.string.commonutils_error)
+            ShadowToast.getTextOfLatestToast() shouldBe controller.get().getString(commonutilsAndroidR.string.commonutils_error)
         } finally {
             controller.destroy()
         }

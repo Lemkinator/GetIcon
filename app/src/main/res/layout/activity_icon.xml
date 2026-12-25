@@ -94,14 +94,14 @@
                 android:layout_height="match_parent"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:text="@string/commonutils_masked" />
+                android:text="@string/masked" />
 
             <androidx.appcompat.widget.AppCompatCheckBox
                 android:id="@+id/color_checkbox"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:text="@string/commonutils_color" />
+                android:text="@string/color" />
 
         </LinearLayout>
 
