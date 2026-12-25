@@ -125,7 +125,8 @@ live in `io.github.lemkinator:common-utils-app`, which brings `common-utils-andr
 call sites in `MainActivity.kt` / `IconActivity.kt` first.
 
 **Resource aliasing** — code imports
-`de.lemke.commonutils.R as commonutilsR` alongside the app's own `R`.
+`de.lemke.commonutils.R as commonutilsR` alongside the app's own `R`, and `de.lemke.commonutils.android.R as
+commonutilsAndroidR` for the texts and colors of `common-utils-android` (R classes are non-transitive).
 Be aware when touching resource IDs.
 
 ## Static Analysis
