@@ -10,6 +10,7 @@ jvmTarget = "21"
 
 aboutlibraries = "15.3.0"
 agp = "9.5.3"
+androidx-activity = "1.13.1"
 androidx-core-splashscreen = "1.2.0"
 androidx-test-core = "1.7.0"
 androidx-test-espresso = "3.7.0"
@@ -44,6 +45,7 @@ turbine = "1.2.1"
 uiautomator = "2.4.1"
 
 [libraries]
+androidx-activity = { module = "androidx.activity:activity", version.ref = "androidx-activity" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "androidx-core-splashscreen" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-test-core" }
 androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "androidx-test-espresso" }

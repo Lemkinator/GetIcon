@@ -168,6 +168,7 @@ dependencies {
     implementation(libs.oneui.design)
     implementation(libs.oneui.icons)
     implementation(libs.common.utils.app)
+    implementation(libs.androidx.activity)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.coroutines.core)
     runtimeOnly(libs.coroutines.android)
