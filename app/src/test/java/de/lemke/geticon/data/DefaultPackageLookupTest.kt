@@ -20,15 +20,15 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
+import de.lemke.commonutils.PausableDispatcher
 import de.lemke.geticon.FAKE_LAUNCHER_APP
-import de.lemke.geticon.HeldDispatcher
 import de.lemke.geticon.registerFakeLauncherApp
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -55,14 +55,12 @@ class DefaultPackageLookupTest {
     @Test
     fun `installedApps enumerates packages on the injected IO dispatcher`() =
         runTest {
-            val io = HeldDispatcher()
+            val io = PausableDispatcher(StandardTestDispatcher(testScheduler)).apply { pause() }
             val apps = async { DefaultPackageLookup(context, io).installedApps() }
             runCurrent()
 
             apps.isCompleted.shouldBeFalse()
-            io.held shouldHaveSize 1
-
-            io.held.removeFirst().run()
+            io.resume()
             apps.await().map { it.packageName } shouldContain FAKE_LAUNCHER_APP.packageName
         }
 
@@ -95,14 +93,12 @@ class DefaultPackageLookupTest {
     @Test
     fun `applicationInfo looks the package up on the injected IO dispatcher`() =
         runTest {
-            val io = HeldDispatcher()
+            val io = PausableDispatcher(StandardTestDispatcher(testScheduler)).apply { pause() }
             val lookup = async { DefaultPackageLookup(context, io).applicationInfo(INSTALLED_PACKAGE) }
             runCurrent()
 
             lookup.isCompleted.shouldBeFalse()
-            io.held shouldHaveSize 1
-
-            io.held.removeFirst().run()
+            io.resume()
             lookup.await()?.packageName shouldBe INSTALLED_PACKAGE
         }
 

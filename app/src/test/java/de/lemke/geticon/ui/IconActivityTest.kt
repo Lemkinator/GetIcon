@@ -189,7 +189,7 @@ class IconActivityTest {
             idleMainLooper()
             scenario.onActivity { activity ->
                 ShadowToast.shownToastCount() shouldBe 1
-                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(R.string.error_app_not_found)
+                ShadowToast.getTextOfLatestToast() shouldBe "App not found"
                 activity.isFinishing shouldBe true
                 ViewModelProvider(activity)[IconViewModel::class.java].exit.value shouldBe IconExit.None
             }

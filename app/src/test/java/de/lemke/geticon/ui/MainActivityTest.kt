@@ -321,7 +321,7 @@ class MainActivityTest {
             idleMainLooper()
             scenario.onActivity { activity ->
                 ShadowToast.shownToastCount() shouldBe 1
-                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(R.string.error_no_valid_file_selected)
+                ShadowToast.getTextOfLatestToast() shouldBe "No valid file selected"
                 ViewModelProvider(activity)[MainViewModel::class.java].apkImport.value shouldBe ApkImport.Idle
             }
         }
@@ -367,7 +367,7 @@ class MainActivityTest {
             val recreated = controller.get()
             recreated shouldNotBeSameInstanceAs paused
             ShadowToast.shownToastCount() shouldBe 1
-            ShadowToast.getTextOfLatestToast() shouldBe recreated.getString(R.string.error_no_valid_file_selected)
+            ShadowToast.getTextOfLatestToast() shouldBe "No valid file selected"
             ViewModelProvider(recreated)[MainViewModel::class.java].apkImport.value shouldBe ApkImport.Idle
         } finally {
             controller.destroy()
@@ -741,7 +741,7 @@ class MainActivityTest {
             scenario.onActivity { activity -> clickApp(activity, MISSING_PACKAGE) }
             idleMainLooper()
             scenario.onActivity { activity ->
-                ShadowToast.getTextOfLatestToast() shouldBe activity.getString(R.string.error_app_not_found)
+                ShadowToast.getTextOfLatestToast() shouldBe "App not found"
             }
         }
     }

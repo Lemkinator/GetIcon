@@ -23,9 +23,9 @@ import android.content.IntentFilter
 import org.robolectric.Shadows.shadowOf
 
 /** The launcher activity of the app that [registerFakeLauncherApp] registers. */
-internal val FAKE_LAUNCHER_APP = ComponentName("de.lemke.commonutils.fakeapp", "de.lemke.commonutils.fakeapp.MainActivity")
+internal val FAKE_LAUNCHER_APP = ComponentName("com.example.launcher", "com.example.launcher.MainActivity")
 
-/** Registers a single fake launcher app so `getInstalledAppsForPicker()` returns a non-empty result under Robolectric. */
+/** Registers a single fake launcher app so `installedApps()` returns a non-empty result under Robolectric. */
 internal fun registerFakeLauncherApp(context: Context) {
     shadowOf(context.packageManager).apply {
         addActivityIfNotPresent(FAKE_LAUNCHER_APP)
