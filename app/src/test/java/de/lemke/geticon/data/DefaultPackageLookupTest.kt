@@ -24,6 +24,7 @@ import de.lemke.commonutils.PausableDispatcher
 import de.lemke.geticon.FAKE_LAUNCHER_APP
 import de.lemke.geticon.registerFakeLauncherApp
 import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,6 +62,8 @@ class DefaultPackageLookupTest {
 
             apps.isCompleted.shouldBeFalse()
             io.resume()
+            runCurrent()
+            apps.isCompleted.shouldBeTrue()
             apps.await().map { it.packageName } shouldContain FAKE_LAUNCHER_APP.packageName
         }
 
@@ -99,6 +102,8 @@ class DefaultPackageLookupTest {
 
             lookup.isCompleted.shouldBeFalse()
             io.resume()
+            runCurrent()
+            lookup.isCompleted.shouldBeTrue()
             lookup.await()?.packageName shouldBe INSTALLED_PACKAGE
         }
 
