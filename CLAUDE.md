@@ -151,7 +151,9 @@ These tools run as part of `./gradlew build`:
 - **Konsist** — architecture rules in
   `app/src/test/java/de/lemke/geticon/ArchitectureTest.kt`. Enforces
   `data/domain/ui` layering. Runs as part of `./gradlew test`. `CodingConventionsTest.kt` also
-  runs the common-utils testFixtures rules `assertClassBodyOrder()`, `assertNoCommonUtilsTypeExtensions()` and
+  runs the common-utils testFixtures rules `assertClassBodyOrder()`, `assertNoCommonUtilsTypeExtensions()`,
+  `assertNoMockedOwnTypes()`, `assertStorageCalls()` (a new storage call fails until it is listed, after a decision
+  about the backup) and
   `assertHiltTestRuleConventions()` (every Hilt test declares `@get:Rule(order = 0) val hiltRule = HiltTestRule(this)`),
   and enforces the launch latch through `assertLaunchLatchConventions()`: it bans raw activity launches and result registration by name, and a
   `show`/`showNow` call whose receiver is not `Snackbar`, `Toast`, `PopupMenu` or `TipPopup`. Launch through
