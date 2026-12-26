@@ -22,6 +22,7 @@ import de.lemke.commonutils.assertHiltTestRuleConventions
 import de.lemke.commonutils.assertLaunchLatchConventions
 import de.lemke.commonutils.assertNoCommonUtilsTypeExtensions
 import de.lemke.commonutils.assertNoMockedOwnTypes
+import de.lemke.commonutils.assertStorageCalls
 import io.kotest.core.spec.style.ShouldSpec
 
 class CodingConventionsTest : ShouldSpec() {
@@ -39,6 +40,14 @@ class CodingConventionsTest : ShouldSpec() {
         }
         should("declare the Hilt rule of every Hilt test through HiltTestRule") {
             Konsist.scopeFromTest().assertHiltTestRuleConventions(requireCloseRuleOnPlainHiltApplicationTests = true)
+        }
+        should("keep storage calls in the known files") {
+            codeScope.assertStorageCalls(
+                mapOf(
+                    "ApkImporter.kt" to setOf("cacheDir"),
+                    "SettingsModule.kt" to setOf("getDefaultSharedPreferences"),
+                ),
+            )
         }
         should("mock no type of the project") {
             Konsist.scopeFromTest().assertNoMockedOwnTypes()
