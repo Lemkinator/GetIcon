@@ -65,9 +65,8 @@ Two private GitHub Maven repos are used:
 
 Provide credentials via **one** of these (checked in order):
 
-1. `github.properties` in project root: `ghUsername=...` / `ghAccessToken=...`
-2. `~/.gradle/gradle.properties`: `ghUsername=...` / `ghAccessToken=...`
-3. Env vars: `GH_USERNAME` / `GH_ACCESS_TOKEN`
+1. `~/.gradle/gradle.properties`: `ghUsername=...` / `ghAccessToken=...`
+2. Env vars: `GH_USERNAME` / `GH_ACCESS_TOKEN`
 
 ## Architecture
 
