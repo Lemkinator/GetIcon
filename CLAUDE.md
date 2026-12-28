@@ -26,8 +26,8 @@ The GMD device (`pixel9Api35`: Pixel 9 / API 35 / aosp / x86_64) comes from the 
 shared by `:app` instrumented tests and `:benchmarks` baseline profile generation.
 
 The shared build configuration is the common-utils build plugin (`io.github.lemkinator.android-root`, `android-app`
-and `android-benchmarks`), at the `common-utils` version of the catalog. The module scripts hold only what differs
-per app, and can override each plugin value.
+and `android-benchmarks`), at the `common-utils` version of the catalog. The module scripts hold what differs per app:
+identity, locales, test runner and dependencies. They can override plugin values such as the coverage floor.
 
 ### Baseline Profile & Benchmarks
 
@@ -66,6 +66,8 @@ Two private GitHub Maven repos are used:
 
 - `https://maven.pkg.github.com/tribalfs/oneui-design`
 - `https://maven.pkg.github.com/lemkinator/common-utils`
+
+The access token needs the `read:packages` scope. Create it at https://github.com/settings/tokens/new.
 
 Provide credentials via **one** of these (checked in order):
 

@@ -30,7 +30,7 @@ kotest = "6.3.0"
 kotlin = "2.4.21"
 kover = "0.9.11"
 ksp = "2.3.14"
-# Used via spotless { kotlin { ktlint(libs.versions.ktlint.get()) } } — version-only ref, no library/plugin alias
+# The common-utils build plugin reads this by name for Spotless — version-only ref, no library/plugin alias
 #noinspection UnusedVersionCatalogEntry
 ktlint = "1.8.0"
 leakcanary = "2.14"
