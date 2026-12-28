@@ -22,13 +22,17 @@ Roborazzi screenshot tests, Konsist architecture tests). Debug-only assertions l
 ./gradlew pixel9Api35DebugAndroidTest   # downloads ~1 GB image on first run, cached after
 ```
 
-The GMD device (`pixel9Api35`: Pixel 9 / API 35 / aosp / x86_64) is declared once in root
-`build.gradle.kts` and shared by `:app` instrumented tests and `:benchmarks` baseline profile generation.
+The GMD device (`pixel9Api35`: Pixel 9 / API 35 / aosp / x86_64) comes from the common-utils build plugin and is
+shared by `:app` instrumented tests and `:benchmarks` baseline profile generation.
+
+The shared build configuration is the common-utils build plugin (`io.github.lemkinator.android-root`, `android-app`
+and `android-benchmarks`), at the `common-utils` version of the catalog. The module scripts hold what differs per app:
+identity, locales, test runner and dependencies. They can override plugin values such as the coverage floor.
 
 ### Baseline Profile & Benchmarks
 
 The baseline profile is generated automatically as part of every `assembleRelease` — no manual step
-and nothing committed to git (`app/build.gradle.kts`'s `baselineProfile { variants { create("release") { ... } } }`).
+and nothing committed to git (the `android-app` plugin turns on automatic generation for the `release` variant).
 PR CI passes `-Pandroidx.baselineprofile.skipgeneration` so a PR's `assembleRelease` never boots the
 GMD; the release workflow and a weekly smoke test (`baseline-profile.yml`) don't, so they always
 generate fresh. `./gradlew :app:generateBaselineProfile` still works standalone as a local diagnostic
@@ -63,11 +67,12 @@ Two private GitHub Maven repos are used:
 - `https://maven.pkg.github.com/tribalfs/oneui-design`
 - `https://maven.pkg.github.com/lemkinator/common-utils`
 
+The access token needs the `read:packages` scope. Create it at https://github.com/settings/tokens/new.
+
 Provide credentials via **one** of these (checked in order):
 
-1. `github.properties` in project root: `ghUsername=...` / `ghAccessToken=...`
-2. `~/.gradle/gradle.properties`: `ghUsername=...` / `ghAccessToken=...`
-3. Env vars: `GH_USERNAME` / `GH_ACCESS_TOKEN`
+1. `~/.gradle/gradle.properties`: `ghUsername=...` / `ghAccessToken=...`
+2. Env vars: `GH_USERNAME` / `GH_ACCESS_TOKEN`
 
 ## Architecture
 
@@ -145,7 +150,8 @@ These tools run as part of `./gradlew build`:
   type resolution, so rules that need it stay silent. The pre-commit hook runs plain `detekt` only, so type-aware rules run in
   `check`/CI. The hook does not replace `./gradlew detektMain detektTest`; run it before you push.
 - **Lint** — `app/lint.xml` lists the approved Overdraw files.
-- **Kover** — 100% INSTRUCTION + BRANCH coverage required.
+- **Kover** — 100% INSTRUCTION + BRANCH coverage required, the default floor of the `android-app` plugin
+  (`androidApp { coverageFloor }`).
   Verify: `./gradlew koverVerifyDebug`. CI strips zero-instruction `<line>` entries from the
   Kover XML (`.github/scripts/strip-zero-instruction-lines.py`) before the Codecov upload.
 - **Konsist** — architecture rules in
@@ -167,8 +173,8 @@ downloads the Android framework jars it needs into `~/.m2` on the first run on a
 
 **Dependency analysis** — `./gradlew buildHealth` runs in the `check-formatting` CI job. It fails on unused
 dependencies, incorrect configurations and unused annotation processors; other advice warns, except "used transitive
-dependencies" (ignored: a version-less declaration of a transitive artifact protects nothing). The `dependencyAnalysis {}`
-block in the root `build.gradle.kts` holds one bundle, `leakcanary`: it names the primary and the two transitive
+dependencies" (ignored: a version-less declaration of a transitive artifact protects nothing). The `android-root` plugin
+configures one bundle, `leakcanary`: it names the primary and the two transitive
 internals the report lists, and it silences the "debugRuntimeOnly" advice for the `debugImplementation` leakcanary line. Report: `build/reports/dependency-analysis/build-health-report.txt`.
 
 **Pre-commit hook** — blocks commits with formatting violations. Opt in
