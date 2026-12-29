@@ -8,6 +8,7 @@ from pathlib import Path
 
 CERTIFICATE_DIGEST = re.compile(r"^(?!Source Stamp).*certificate SHA-256 digest: ([0-9a-f]{64})$", re.MULTILINE)
 DEBUG_CERTIFICATE = re.compile(r"^(?!Source Stamp).*certificate DN: .*CN=Android Debug\b", re.MULTILINE)
+FORBIDDEN_PROVIDER = "com.google.mlkit.common.internal.MlKitInitProvider"
 
 
 def fail(message):
@@ -45,14 +46,29 @@ def check_certificate(apk, expected):
     print(f"{apk}: signed with the expected certificate")
 
 
+def check_manifest(apk):
+    output = run_build_tool("aapt2", "dump", "xmltree", "--file", "AndroidManifest.xml", apk)
+    if "E: application" not in output:
+        fail(f"{apk}: aapt2 lists no application element")
+    if f'"{FORBIDDEN_PROVIDER}"' in output:
+        fail(f"{apk}: the manifest declares {FORBIDDEN_PROVIDER}")
+    print(f"{apk}: the manifest declares no {FORBIDDEN_PROVIDER}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     checks = parser.add_subparsers(dest="check", required=True)
     certificate = checks.add_parser("certificate")
     certificate.add_argument("apk")
     certificate.add_argument("sha256")
+    manifest = checks.add_parser("manifest")
+    manifest.add_argument("apk")
     args = parser.parse_args(argv)
-    check_certificate(args.apk, args.sha256)
+    match args.check:
+        case "certificate":
+            check_certificate(args.apk, args.sha256)
+        case "manifest":
+            check_manifest(args.apk)
 
 
 if __name__ == "__main__":

@@ -108,6 +108,10 @@ jobs:
         if: steps.version_info.outputs.changed == 'true'
         run: python3 .github/scripts/check_release_apk.py certificate "$RELEASE_APK" "$RELEASE_CERT_SHA256"
 
+      - name: Check APK manifest
+        if: steps.version_info.outputs.changed == 'true'
+        run: python3 .github/scripts/check_release_apk.py manifest "$RELEASE_APK"
+
       - name: Create GitHub Release
         if: steps.version_info.outputs.changed == 'true'
         uses: softprops/action-gh-release@v3
