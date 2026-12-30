@@ -16,18 +16,18 @@
 
 package de.lemke.geticon.data
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.commonutils.data.assertPreferenceXmlBoundToSettings
 import de.lemke.geticon.settingsPreferences
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
  * Pins every preference XML GetIcon composes in `settingsPreferences` against [UserSettings]
  * — the collision check must run against this subclass, not only against common-utils' own `SettingsRepository`.
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(AndroidJUnit4::class)
 @Config(sdk = [36])
 class PreferenceXmlParityTest {
     @Test

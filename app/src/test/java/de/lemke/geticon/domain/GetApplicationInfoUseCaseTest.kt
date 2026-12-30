@@ -18,15 +18,15 @@ package de.lemke.geticon.domain
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.data.FakePackageLookup
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [36])
 class GetApplicationInfoUseCaseTest {
     private val lookup = FakePackageLookup(ApplicationInfo().also { it.packageName = "com.example.installed" })

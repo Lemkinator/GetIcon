@@ -10,17 +10,13 @@ All commands run from the repo root on Windows (PowerShell or Git Bash):
 ```powershell
 ./gradlew assembleDebug          # build debug APK
 ./gradlew assembleRelease        # build release APK (debug signing fallback)
-./gradlew installDebug           # install on connected device/emulator
+./gradlew installDebug           # Install on every connected device, or on ANDROID_SERIAL
 ```
 
 Unit tests live under `app/src/test/java/de/lemke/geticon/` (ViewModels, use cases, settings,
 Roborazzi screenshot tests, Konsist architecture tests). Debug-only assertions live in `app/src/testDebug`. Instrumented tests
 (`MainActivityTest`, `IconActivityTest`) live under `app/src/androidTest/java/de/lemke/geticon/`
-— run via Gradle Managed Device (no physical device needed):
-
-```powershell
-./gradlew pixel9Api35DebugAndroidTest   # downloads ~1 GB image on first run, cached after
-```
+— CI runs them on a Gradle Managed Device.
 
 The GMD device (`pixel9Api35`: Pixel 9 / API 35 / aosp / x86_64) comes from the common-utils build plugin and is
 shared by `:app` instrumented tests and `:benchmarks` baseline profile generation.
@@ -36,7 +32,7 @@ and nothing committed to git (the `android-app` plugin turns on automatic genera
 PR CI passes `-Pandroidx.baselineprofile.skipgeneration` so a PR's `assembleRelease` never boots the
 GMD; the release workflow and a weekly smoke test (`baseline-profile.yml`) don't, so they always
 generate fresh. `./gradlew :app:generateBaselineProfile` still works standalone as a local diagnostic
-(same GMD device — image already cached if you ran instrumented tests) — run it in the background,
+(same GMD device) — run it in the background,
 not a foreground shell with a short timeout; it takes ~9-10 minutes:
 
 ```powershell
@@ -50,7 +46,8 @@ reports only `Test failed with status -1`.
 
 Run macrobenchmarks manually on a **connected physical device**, never the GMD (the library flags an
 emulator as an `EMULATOR` error condition) — never in CI, only after touching the startup path or a
-benchmarked journey:
+benchmarked journey. Set `ANDROID_SERIAL` to a test phone: the run uses the
+application ID of the installed release app.
 
 ```powershell
 ./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest
@@ -194,8 +191,12 @@ targeted message if `core.autocrlf=true` is detected.
 **After any change** — run the full local CI suite before declaring work done:
 
 ```powershell
-./gradlew spotlessCheck detektMain detektTest buildHealth lintDebug testDebugUnitTest koverVerifyDebug koverHtmlReportDebug verifyRoborazziDebug pixel9Api35DebugAndroidTest assembleRelease
+./gradlew spotlessCheck detektMain detektTest buildHealth lintDebug testDebugUnitTest koverVerifyDebug koverHtmlReportDebug verifyRoborazziDebug assembleRelease "-Pandroidx.baselineprofile.skipgeneration" -x :benchmarks:pixel9Api35Setup
 ```
+
+If instrumented code changes, also run `./gradlew connectedDebugAndroidTest` with `ANDROID_SERIAL` set to a test phone. Without it,
+Gradle runs on every connected device. It uninstalls the debug app afterwards, data included. The managed-device tests
+(`pixel9Api35DebugAndroidTest`) run in CI only.
 
 If `spotlessCheck` fails, fix with `./gradlew spotlessApply` then re-run. Screenshot test failures (`verifyRoborazziDebug`) mean the code
 change broke a visual — do not analyze screenshots, ask the user to verify the changes.
@@ -212,17 +213,14 @@ community practice (NowInAndroid, Pokedex both use the inline form):
 
 ## Robolectric + JUnit 5
 
-See the shared Robolectric/JUnit 5 policy in `A:\repo\android\CLAUDE.md`. Both this repo and
-common-utils default to JUnit 5 (Kotest runs on the JUnit 5 platform — see `ArchitectureTest.kt`);
-JUnit 4 + `junit-vintage-engine` is used only for tests that need Robolectric. Neither repo uses a
-JUnit 5 bridge for Robolectric — common-utils used the experimental
-`tech.apter.junit5.jupiter:robolectric-extension` for a period but reverted to plain
-`@RunWith(RobolectricTestRunner::class)` after that bridge's per-class (not per-method) state
-isolation caused real test pollution; it now matches this repo's pattern exactly. GetIcon's
-Robolectric surface (Hilt activities, Roborazzi screenshots, Context-backed settings/use cases) is
-large, so most of the suite falls on the JUnit4 side — that's a consequence of what's under test,
-not a different policy than common-utils. Follow the rule per test (Kotest by default, JUnit4+
-Robolectric only when Robolectric is actually required); don't force everything onto one runner.
+See the shared Robolectric/JUnit 5 policy in `A:\repo\android\CLAUDE.md`. Tests default to JUnit 5 (Kotest runs on the
+JUnit 5 platform — see `ArchitectureTest.kt`); JUnit 4 + `junit-vintage-engine` is used only for tests that need
+Robolectric. Those use `@RunWith(AndroidJUnit4::class)` from `androidx.test.ext.junit.runners`, which hands a local test
+to Robolectric. There is no JUnit 5 bridge for Robolectric: `tech.apter.junit5.jupiter:robolectric-extension` isolates
+state per class, not per method, which lets tests pollute each other. GetIcon's Robolectric surface (Hilt activities,
+Roborazzi screenshots, Context-backed settings/use cases) is large, so most of the suite falls on the JUnit4 side.
+Follow the rule per test (Kotest by default, JUnit4+Robolectric only when Robolectric is actually required); don't force
+everything onto one runner.
 
 ## Test Doubles
 
