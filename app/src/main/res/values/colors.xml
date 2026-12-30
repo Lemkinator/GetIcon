@@ -15,6 +15,6 @@
     limitations under the License.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <color name="primary_color" tools:ignore="UnusedResources">#F48FB1</color>
+    <color name="primary_color" tools:ignore="UnusedResources">#94517F</color>
     <color name="primary_color_themed" tools:ignore="UnusedResources">@color/primary_color</color>
 </resources>
