@@ -25,6 +25,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -326,7 +327,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun startPage_backdropIsBehindGrid_andGridHasNoBackground() {
+    fun startPage_backdropFillsPage_andGridHasNoBackground() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val backdrop = activity.findViewById<View>(R.id.homeBackground)
@@ -336,6 +337,35 @@ class MainActivityTest {
                     .takeWhile { it != backdrop.parent }
                     .forEach { ((it.background as? ColorDrawable)?.color ?: Color.TRANSPARENT) shouldBe Color.TRANSPARENT }
                 page.height shouldBe backdrop.height
+            }
+        }
+    }
+
+    @Test
+    fun startPage_drawsGridOverBackdrop() {
+        addApps(1)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(R.id.homeBackground).setBackgroundColor(Color.RED)
+                activity.appPicker.setBackgroundColor(Color.GREEN)
+                val page = activity.findViewById<View>(R.id.drawerLayout).drawToBitmap()
+                page.getPixel(page.width / 2, page.height / 2) shouldBe Color.GREEN
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl")
+    fun startPage_rightToLeft_startsGridAtTheRight_andKeepsPillInside() {
+        addApps(2)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val (first, second) = List(2) { activity.appPicker.findViewHolderForAdapterPosition(it)!!.itemView }
+                second.right shouldBeLessThanOrEqual first.left
+                val pill = Rect().also { searchPill(activity).getGlobalVisibleRect(it) }
+                pill.width() shouldBe searchPill(activity).width
             }
         }
     }
