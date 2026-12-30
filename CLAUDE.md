@@ -212,17 +212,14 @@ community practice (NowInAndroid, Pokedex both use the inline form):
 
 ## Robolectric + JUnit 5
 
-See the shared Robolectric/JUnit 5 policy in `A:\repo\android\CLAUDE.md`. Both this repo and
-common-utils default to JUnit 5 (Kotest runs on the JUnit 5 platform — see `ArchitectureTest.kt`);
-JUnit 4 + `junit-vintage-engine` is used only for tests that need Robolectric. Neither repo uses a
-JUnit 5 bridge for Robolectric — common-utils used the experimental
-`tech.apter.junit5.jupiter:robolectric-extension` for a period but reverted to plain
-`@RunWith(RobolectricTestRunner::class)` after that bridge's per-class (not per-method) state
-isolation caused real test pollution; it now matches this repo's pattern exactly. GetIcon's
-Robolectric surface (Hilt activities, Roborazzi screenshots, Context-backed settings/use cases) is
-large, so most of the suite falls on the JUnit4 side — that's a consequence of what's under test,
-not a different policy than common-utils. Follow the rule per test (Kotest by default, JUnit4+
-Robolectric only when Robolectric is actually required); don't force everything onto one runner.
+See the shared Robolectric/JUnit 5 policy in `A:\repo\android\CLAUDE.md`. Tests default to JUnit 5 (Kotest runs on the
+JUnit 5 platform — see `ArchitectureTest.kt`); JUnit 4 + `junit-vintage-engine` is used only for tests that need
+Robolectric. Those use `@RunWith(AndroidJUnit4::class)` from `androidx.test.ext.junit.runners`, which hands a local test
+to Robolectric. There is no JUnit 5 bridge for Robolectric: `tech.apter.junit5.jupiter:robolectric-extension` isolates
+state per class, not per method, which lets tests pollute each other. GetIcon's Robolectric surface (Hilt activities,
+Roborazzi screenshots, Context-backed settings/use cases) is large, so most of the suite falls on the JUnit4 side.
+Follow the rule per test (Kotest by default, JUnit4+Robolectric only when Robolectric is actually required); don't force
+everything onto one runner.
 
 ## Test Doubles
 

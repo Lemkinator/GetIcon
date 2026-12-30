@@ -80,7 +80,7 @@ uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = 
 
 [bundles]
 android-test = ["androidx-test-core", "androidx-test-runner", "androidx-test-ext-junit"]
-robolectric-test = ["robolectric", "roborazzi", "androidx-test-core", "androidx-test-espresso-core"]
+robolectric-test = ["robolectric", "roborazzi", "androidx-test-core", "androidx-test-ext-junit", "androidx-test-espresso-core"]
 unit-test = ["kotest-runner-junit5", "kotest-assertions-core", "kotest-property", "mockk", "turbine", "coroutines-test"]
 
 [plugins]

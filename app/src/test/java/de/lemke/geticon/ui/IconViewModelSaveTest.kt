@@ -20,6 +20,7 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.commonutils.data.SaveLocation
 import de.lemke.commonutils.freshTestPreferences
 import de.lemke.commonutils.idleMainLooper
@@ -35,10 +36,9 @@ import io.kotest.matchers.shouldBe
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [36])
 class IconViewModelSaveTest {
     private val icon = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)

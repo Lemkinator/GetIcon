@@ -24,6 +24,7 @@ import android.content.pm.PackageInfo
 import androidx.picker.model.AppInfo
 import androidx.picker.model.AppInfoData
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.FAKE_LAUNCHER_APP
 import de.lemke.geticon.registerFakeLauncherApp
 import io.kotest.matchers.collections.shouldContain
@@ -34,7 +35,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -75,7 +75,7 @@ abstract class PackageLookupContract {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
+@RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [36])
 class DefaultPackageLookupContractTest : PackageLookupContract() {
     override fun createLookup(
@@ -94,7 +94,7 @@ class DefaultPackageLookupContractTest : PackageLookupContract() {
     }
 }
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [36])
 class FakePackageLookupContractTest : PackageLookupContract() {
     override fun createLookup(

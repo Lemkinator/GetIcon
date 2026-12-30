@@ -18,6 +18,7 @@ package de.lemke.geticon.data
 
 import android.app.Application
 import android.content.SharedPreferences
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.commonutils.data.assertDelegatedKeys
 import de.lemke.commonutils.freshTestPreferences
 import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_BACKGROUND_COLOR
@@ -35,11 +36,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /** Pins GetIcon's own settings invariants (defaults, clamping, capping, malformed-input fallback) against the real [UserSettings]. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [36])
 class UserSettingsTest {
     private lateinit var prefs: SharedPreferences
