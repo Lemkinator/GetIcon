@@ -109,4 +109,16 @@ class IconActivityScreenshotTest {
         userSettings.iconSize = UserSettings.MIN_ICON_SIZE
         captureIconScreenshot("src/test/screenshots/icon_size_small_dark.png")
     }
+
+    @Test
+    @Config(qualifiers = "+w891dp-h411dp-land")
+    fun iconActivity_landscape() {
+        captureIconScreenshot("src/test/screenshots/icon_landscape.png")
+    }
+
+    @Test
+    @Config(qualifiers = "+w891dp-h411dp-land-night")
+    fun iconActivity_landscape_dark() {
+        captureIconScreenshot("src/test/screenshots/icon_landscape_dark.png")
+    }
 }
