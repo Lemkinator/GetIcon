@@ -79,6 +79,7 @@ import de.lemke.geticon.di.PackageLookupModule
 import dev.oneuiproject.oneui.layout.NavDrawerLayout
 import dev.oneuiproject.oneui.navigation.widget.DrawerNavigationView
 import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
@@ -88,6 +89,7 @@ import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import javax.inject.Inject
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -159,6 +161,15 @@ class MainActivityTest {
         lookup.installedAppsResult =
             Result.success(lookup.installedAppsResult.getOrThrow() + GridAppDataBuilder(AppInfo(MISSING_PACKAGE, "")).build())
     }
+
+    private fun addApps(count: Int) {
+        lookup.installedAppsResult =
+            Result.success(List(count) { GridAppDataBuilder(AppInfo("com.test.app$it", "")).build() })
+    }
+
+    private val MainActivity.appPicker: RecyclerView get() = findViewById(R.id.appPicker)
+
+    private val MainActivity.activeScrollable get() = findViewById<NavDrawerLayout>(R.id.drawerLayout).activeScrollable
 
     private fun clickApp(
         activity: MainActivity,
@@ -299,6 +310,60 @@ class MainActivityTest {
             activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe false
         } finally {
             controller.destroy()
+        }
+    }
+
+    @Test
+    fun lastRow_staysAboveSearchPill() {
+        addApps(APPS_BEYOND_ONE_SCREEN)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { it.appPicker.scrollToPosition(APPS_BEYOND_ONE_SCREEN) }
+            idleMainLooper()
+            scenario.onActivity { it.appPicker.scrollBy(0, Int.MAX_VALUE) }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val lastRow = activity.appPicker.children.maxOf { it.bottomInWindow() }
+                lastRow shouldBeLessThanOrEqual searchPill(activity).topInWindow()
+            }
+        }
+    }
+
+    @Test
+    fun emptySearch_faceIsCenteredAbovePill() {
+        settings.search = "no such app"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.tapHomeSearchPill() }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val emptyState = activity.findViewById<NoEntryView>(R.id.noEntryView)
+                val face = emptyState.lottieAnimationView
+                val drawerLayout = activity.findViewById<NavDrawerLayout>(R.id.drawerLayout)
+                val fieldTop = searchField(activity).topInWindow()
+                val top = drawerLayout.appBarLayout.bottomInWindow()
+                emptyState.textView.bottomInWindow() shouldBeLessThanOrEqual fieldTop
+                val spaceAbove = face.topInWindow() - top
+                val spaceBelow = fieldTop - emptyState.textView.bottomInWindow()
+                abs(spaceAbove - spaceBelow) shouldBeLessThanOrEqual (fieldTop - top) / 10
+            }
+        }
+    }
+
+    @Test
+    fun emptySearchThenCleared_boundViewFollows() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.activeScrollable shouldBe activity.appPicker
+                activity.tapHomeSearchPill()
+            }
+            onView(withId(appcompatR.id.search_src_text)).perform(replaceText("no such app"))
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.activeScrollable shouldBe activity.findViewById<NoEntryView>(R.id.noEntryView).scrollingView
+            }
+            onView(withId(appcompatR.id.search_src_text)).perform(replaceText(""))
+            idleMainLooper()
+            scenario.onActivity { activity -> activity.activeScrollable shouldBe activity.appPicker }
         }
     }
 
@@ -1401,7 +1466,10 @@ class MainActivityTest {
 
     private companion object {
         const val MISSING_PACKAGE = "com.nonexistent.pkg.test"
+        const val APPS_BEYOND_ONE_SCREEN = 80
     }
 }
 
 private fun View.topInWindow(): Int = IntArray(2).also(::getLocationInWindow)[1]
+
+private fun View.bottomInWindow(): Int = topInWindow() + height

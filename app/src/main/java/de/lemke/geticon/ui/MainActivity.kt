@@ -30,8 +30,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.annotation.VisibleForTesting.Companion.PRIVATE
 import androidx.appcompat.widget.SearchView
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.SeslScrollable
 import androidx.lifecycle.Lifecycle.State.RESUMED
 import androidx.picker.model.AppInfo
@@ -142,7 +141,8 @@ class MainActivity : AbsFloatingScrollActivity() {
 
     override fun getLayout(): ToolbarLayout = binding.drawerLayout
 
-    override fun getScrollingView(): SeslScrollable = binding.appPicker
+    override fun getScrollingView(): SeslScrollable =
+        if (binding.noEntryView.isVisible) binding.noEntryView.scrollingView else binding.appPicker
 
     override fun autoApplyBottomPadding(): Boolean = true
 
@@ -232,10 +232,16 @@ class MainActivity : AbsFloatingScrollActivity() {
 
     private fun applyFilter(query: String = "") {
         binding.appPicker.setSearchFilter(query) {
-            binding.noEntryView.updateVisibility(it <= 0, binding.appPicker)
+            showEmptyState(it <= 0)
             if (it > 0 || query.isNotEmpty()) appListDisplay = AppListDisplay.Settled
             reportFullyDrawnWhenSettled()
         }
+    }
+
+    private fun showEmptyState(empty: Boolean) {
+        if (binding.noEntryView.isVisible == empty) return
+        binding.noEntryView.updateVisibility(empty, binding.appPicker)
+        rebindFloatingScrollView()
     }
 
     private fun showSearchPill() =
@@ -273,11 +279,7 @@ class MainActivity : AbsFloatingScrollActivity() {
     private fun initAppPicker() {
         binding.appPicker.apply {
             appListOrder = ORDER_ASCENDING
-            ViewCompat.setOnApplyWindowInsetsListener(binding.appPicker) { _, insets ->
-                val bars = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-                seslSetIndexTipEnabled(true, bars.top)
-                insets
-            }
+            seslSetIndexTipEnabled(true, resources.getDimensionPixelSize(R.dimen.index_tip_top_margin))
             hideSoftInputOnScroll()
             setOnItemClickEventListener { _, appInfo -> onAppPickerItemClick(appInfo) }
         }
