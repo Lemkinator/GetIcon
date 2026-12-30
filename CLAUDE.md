@@ -59,7 +59,7 @@ don't store history.
 
 ## Release Notes
 
-`release-notes/<versionName>/whatsnew-<language>` (`en-US`, `de-DE`; UTF-8, up to 500 characters) is the Play "What's new"
+`release-notes/<versionName>/whatsnew-<language>` (`en-US`, `de-DE`, `es-ES`; UTF-8, up to 500 characters) is the Play "What's new"
 text of that version. A missing or blank `en-US` or `de-DE` file gets the default "Automated Upload" text.
 
 ## Private Dependencies (Required for Build)

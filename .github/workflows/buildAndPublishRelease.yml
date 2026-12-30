@@ -67,9 +67,12 @@ jobs:
         run: |
           shopt -s nullglob
           mkdir -p "$WHATSNEW_DIR"
+          [ -d "$NOTES_DIR" ] || echo "::notice::No $NOTES_DIR folder, using the default release notes"
           for file in "$NOTES_DIR"/*; do
             name=${file##*/}
-            [[ $name =~ ^whatsnew-[a-z]{2,3}(-([A-Z]{2}|419))?$ ]] || { echo "::error file=$file::Expected a file name like whatsnew-en-US"; exit 1; }
+            [[ $name =~ ^whatsnew-(en-US|de-DE|es-ES)$ ]] || { echo "::error file=$file::Expected whatsnew-en-US, whatsnew-de-DE or whatsnew-es-ES"; exit 1; }
+            iconv -f UTF-8 -t UTF-32LE "$file" > /dev/null && [ "$(tr -d '\0' < "$file" | wc -c)" -eq "$(wc -c < "$file")" ] ||
+              { echo "::error file=$file::Not UTF-8 text"; exit 1; }
             text=$(sed '1s/^\xEF\xBB\xBF//; s/\r$//' "$file")
             [[ $text =~ [^[:space:]] ]] || continue
             length=$(( $(printf %s "$text" | iconv -f UTF-8 -t UTF-32LE | wc -c) / 4 ))
