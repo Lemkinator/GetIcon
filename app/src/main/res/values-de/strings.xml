@@ -17,10 +17,15 @@
 <resources>
     <string name="app_description">Eine App zum Extrahieren und Speichern von App-Icons.</string>
     <string name="about_app">Über GetIcon</string>
+    <!--Override commonutils strings-->
+    <string name="commonutils_oobe2_title">Ihre App-Icons</string>
+    <string name="commonutils_oobe2_summary">Speichern oder teilen Sie die Icons Ihrer Apps.</string>
+    <string name="commonutils_oobe3_title">Ihr Stil</string>
+    <string name="commonutils_oobe3_summary">Wählen Sie die Größe und bei vielen Icons auch Form und Farben.</string>
 
     <!--Other-->
     <string name="error_icon_generation_failed">Icon konnte nicht generiert werden</string>
-    <string name="long_press_icon_to_copy_to_clipboard">Halte das Icon gedrückt, um es in die Zwischenablage zu kopieren</string>
+    <string name="long_press_icon_to_copy_to_clipboard">Halten Sie das Icon gedrückt, um es in die Zwischenablage zu kopieren</string>
     <string name="copy_icon">Icon kopieren</string>
     <string name="extract_icon_from_apk">Icon aus APK extrahieren</string>
     <string name="app_icon">App-Icon</string>
