@@ -18,15 +18,19 @@ package de.lemke.geticon.ui
 
 import android.app.Activity
 import android.app.SearchManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.speech.RecognizerIntent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.view.menu.MenuItemImpl
@@ -56,6 +60,7 @@ import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.returnFromLaunchedScreen
 import de.lemke.commonutils.shouldBePlainStartTo
 import de.lemke.commonutils.shouldBePopOverTo
+import de.lemke.commonutils.tapHomeSearchPill
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
@@ -75,6 +80,8 @@ import dev.oneuiproject.oneui.layout.NavDrawerLayout
 import dev.oneuiproject.oneui.navigation.widget.DrawerNavigationView
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldNotBeSameInstanceAs
 import io.mockk.every
@@ -103,6 +110,7 @@ import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowToast
 import androidx.appcompat.R as appcompatR
 import de.lemke.commonutils.android.R as commonutilsAndroidR
+import dev.oneuiproject.oneui.design.R as oneuiDesignR
 
 @HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
@@ -179,9 +187,13 @@ class MainActivityTest {
     private fun menuTitles(activity: MainActivity) =
         optionsMenu(activity)
             .children
-            .filter { it.isVisible && it.itemId != R.id.menu_item_search && it.itemId != R.id.leaks_dest }
+            .filter { it.isVisible && it.itemId != R.id.leaks_dest }
             .map { it.title.toString() }
             .toList()
+
+    private fun searchPill(activity: MainActivity) = activity.findViewById<View>(oneuiDesignR.id.oui_des_home_search_view_container)
+
+    private fun searchField(activity: MainActivity) = activity.findViewById<TextView>(appcompatR.id.search_src_text)
 
     // While the keep condition holds, the splash-screen library cancels the first draw from a pre-draw listener on the content view.
     private fun MainActivity.isSplashKept(): Boolean = findViewById<View>(android.R.id.content).viewTreeObserver.dispatchOnPreDraw()
@@ -211,7 +223,7 @@ class MainActivityTest {
     fun onSaveInstanceState_ready_savesState() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+                activity.tapHomeSearchPill()
             }
             scenario.recreate()
             scenario.onActivity { activity ->
@@ -226,7 +238,7 @@ class MainActivityTest {
         // to inspect the bundle it builds, so drive the lifecycle via ActivityController instead.
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
-            controller.get().onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+            controller.get().tapHomeSearchPill()
             idleMainLooper()
             val outState = Bundle()
             controller.pause().saveInstanceState(outState)
@@ -241,11 +253,37 @@ class MainActivityTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = controller.get()
-            activity.onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+            activity.tapHomeSearchPill()
             idleMainLooper()
             controller.newIntent(Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, "sometext"))
             idleMainLooper()
             activity.findViewById<TextView>(appcompatR.id.search_src_text).text.toString() shouldBe "sometext"
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun onNewIntent_actionSearchOutsideSearch_opensSearchWithQuery() {
+        settings.search = "old"
+        openWithSearchIntent(Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, "sometext")) shouldBe "sometext"
+        settings.search shouldBe "sometext"
+    }
+
+    @Test
+    fun onNewIntent_actionSearchWithoutQueryOutsideSearch_opensSearchWithLastQuery() {
+        settings.search = "old"
+        openWithSearchIntent(Intent(Intent.ACTION_SEARCH)) shouldBe "old"
+    }
+
+    private fun openWithSearchIntent(intent: Intent): String {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        return try {
+            idleMainLooper()
+            controller.newIntent(intent)
+            idleMainLooper()
+            controller.get().findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe true
+            searchField(controller.get()).text.toString()
         } finally {
             controller.destroy()
         }
@@ -265,15 +303,128 @@ class MainActivityTest {
     }
 
     @Test
-    fun onOptionsItemSelected_searchItem_startsSearch() {
+    fun searchPill_visibleAtStart_showsHint() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                searchPill(activity).isShown shouldBe true
+                activity.findViewById<TextView>(oneuiDesignR.id.oui_des_search_src_text).text.toString() shouldBe "Search Apps"
+            }
+        }
+    }
+
+    @Test
+    fun searchPill_tap_opensSearchWithLastQuery() {
+        settings.search = "sometext"
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val item = RoboMenuItem(R.id.menu_item_search)
-                activity.onOptionsItemSelected(item) shouldBe true
+                activity.tapHomeSearchPill()
                 activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe true
-                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).endSearchMode()
-                activity.findViewById<NoEntryView>(R.id.noEntryView).visibility shouldBe View.GONE
+                searchField(activity).text.toString() shouldBe "sometext"
+                searchField(activity).hint.toString() shouldContain "Search Apps"
             }
+        }
+    }
+
+    @Test
+    fun searchPill_tapThenBack_endsSearchAtOnceAndKeepsQuery() {
+        settings.search = "no such app"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.tapHomeSearchPill() }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(R.id.noEntryView).visibility shouldBe View.VISIBLE
+                activity.onBackPressedDispatcher.onBackPressed()
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe false
+                activity.findViewById<View>(R.id.noEntryView).visibility shouldBe View.GONE
+                searchPill(activity).isShown shouldBe true
+                settings.search shouldBe "no such app"
+            }
+        }
+    }
+
+    @Test
+    fun recreateDuringSearch_keepsQueryAndHidesPill() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.tapHomeSearchPill() }
+            onView(withId(appcompatR.id.search_src_text)).perform(replaceText("sometext"))
+            scenario.recreate()
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                searchField(activity).text.toString() shouldBe "sometext"
+                activity.findViewById<View>(oneuiDesignR.id.oui_des_home_search_view_container)?.isShown shouldNotBe true
+                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).endSearchMode()
+            }
+            idleMainLooper()
+            scenario.onActivity { activity -> searchPill(activity).isShown shouldBe true }
+        }
+    }
+
+    @Test
+    fun search_submit_keepsFilterAndLeavesField() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.tapHomeSearchPill()
+                searchField(activity).hasFocus() shouldBe true
+                searchField(activity).text = "no such app"
+                searchField(activity).onEditorAction(EditorInfo.IME_ACTION_SEARCH)
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                searchField(activity).hasFocus() shouldBe false
+                activity.findViewById<View>(R.id.noEntryView).visibility shouldBe View.VISIBLE
+                settings.search shouldBe "no such app"
+            }
+        }
+    }
+
+    @Test
+    fun searchPill_noSpeechApp_hasNoVoiceButton() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(oneuiDesignR.id.oui_des_search_voice_btn).visibility shouldBe View.GONE
+            }
+        }
+    }
+
+    @Test
+    fun searchPill_speechApp_hasVoiceButton() {
+        val recognizer = ComponentName("com.speech", "com.speech.Recognizer")
+        shadowOf(context.packageManager).run {
+            addActivityIfNotPresent(recognizer)
+            addIntentFilterForActivity(
+                recognizer,
+                IntentFilter(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+            )
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(oneuiDesignR.id.oui_des_search_voice_btn).isShown shouldBe true
+            }
+        }
+    }
+
+    @Test
+    fun searchPill_isNamedButtonForAccessibility() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val node = searchPill(activity).createAccessibilityNodeInfo()
+                node.isClickable shouldBe true
+                node.contentDescription.toString() shouldBe "Search"
+            }
+        }
+    }
+
+    @Test
+    fun toolbar_hasNoMagnifier() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> optionsMenu(activity).children.none { it.title == "Search" } shouldBe true }
         }
     }
 
@@ -292,7 +443,7 @@ class MainActivityTest {
     fun search_queryWithoutMatch_showsNoEntryViewAndStoresQuery() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search)) shouldBe true
+                activity.tapHomeSearchPill()
             }
             onView(withId(appcompatR.id.search_src_text)).perform(replaceText("test"))
             idleMainLooper()
@@ -1030,7 +1181,7 @@ class MainActivityTest {
         val first = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             idleMainLooper()
-            first.get().onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+            first.get().tapHomeSearchPill()
             first.saveInstanceState(saved)
         } finally {
             first.destroy()

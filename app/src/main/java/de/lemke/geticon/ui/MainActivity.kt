@@ -16,16 +16,19 @@
 
 package de.lemke.geticon.ui
 
+import android.app.SearchManager
 import android.content.Intent
 import android.content.Intent.ACTION_SEARCH
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.result.contract.ActivityResultContracts.GetContent
 import androidx.activity.viewModels
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.VisibleForTesting.Companion.PRIVATE
+import androidx.appcompat.widget.SearchView
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -60,9 +63,9 @@ import de.lemke.geticon.openLeakCanary
 import de.lemke.geticon.ui.IconActivity.Companion.KEY_APPLICATION_INFO
 import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
 import dev.oneuiproject.oneui.ktx.hideSoftInput
+import dev.oneuiproject.oneui.ktx.setSearchableInfoFrom
 import dev.oneuiproject.oneui.layout.ToolbarLayout
 import dev.oneuiproject.oneui.layout.ToolbarLayout.SearchModeOnBackBehavior.DISMISS
-import dev.oneuiproject.oneui.layout.startSearchMode
 import dev.oneuiproject.oneui.recyclerview.ktx.hideSoftInputOnScroll
 import javax.inject.Inject
 import de.lemke.commonutils.android.R as commonutilsAndroidR
@@ -80,6 +83,37 @@ class MainActivity : AbsFloatingScrollActivity() {
     private var submittedApps: List<AppInfoData>? = null
     private var holdsFullyDrawn = false
     private var hasDrawer = false
+
+    private val searchModeListener =
+        object : ToolbarLayout.SearchModeListener {
+            private lateinit var searchView: SearchView
+
+            override fun onSearchModeToggle(
+                searchView: SearchView,
+                isActive: Boolean,
+            ) {
+                this.searchView = searchView
+                if (isActive) startEditing() else applyFilter()
+            }
+
+            override fun onQueryTextChange(newText: String): Boolean {
+                applyFilter(newText)
+                settings.search = newText
+                return true
+            }
+
+            override fun onQueryTextSubmit(query: String): Boolean {
+                searchView.clearFocus()
+                return onQueryTextChange(query)
+            }
+
+            private fun startEditing() {
+                searchView.queryHint = getString(R.string.search_apps)
+                searchView.setSearchableInfoFrom(this@MainActivity)
+                searchView.setQuery(settings.search, false)
+                searchView.showSoftInput()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -103,6 +137,7 @@ class MainActivity : AbsFloatingScrollActivity() {
         collectState(viewModel.installedApps) { renderInstalledApps(it) }
         collectState(viewModel.appLookup, minActiveState = RESUMED) { if (it is AppLookup.Result) onAppLookupResult(it) }
         savedInstanceState?.restoreSearchAndActionMode(onSearchMode = { startSearch() })
+        showSearchPill()
     }
 
     override fun getLayout(): ToolbarLayout = binding.drawerLayout
@@ -118,30 +153,23 @@ class MainActivity : AbsFloatingScrollActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == ACTION_SEARCH) binding.drawerLayout.setSearchQueryFromIntent(intent)
+        if (intent.action != ACTION_SEARCH) return
+        if (binding.drawerLayout.isSearchMode) {
+            binding.drawerLayout.setSearchQueryFromIntent(intent)
+        } else {
+            intent.getStringExtra(SearchManager.QUERY)?.let { settings.search = it }
+            startSearch()
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        if (hasDrawer) return false
         menuInflater.inflate(R.menu.menu_main, menu)
-        if (hasDrawer) {
-            menu.setGroupVisible(R.id.menu_navigation_group, false)
-        } else {
-            menu.findItem(R.id.commonutils_about_dest).badgeOnAppUpdate(this)
-        }
+        menu.findItem(R.id.commonutils_about_dest).badgeOnAppUpdate(this)
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean =
-        when (item.itemId) {
-            R.id.menu_item_search -> {
-                startSearch()
-                true
-            }
-
-            else -> {
-                selectNavigationItem(item) || super.onOptionsItemSelected(item)
-            }
-        }
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = selectNavigationItem(item) || super.onOptionsItemSelected(item)
 
     /** Handles a tap on a menu entry. A tap that the launch latch drops is handled too. */
     private fun selectNavigationItem(item: MenuItem): Boolean {
@@ -210,21 +238,17 @@ class MainActivity : AbsFloatingScrollActivity() {
         }
     }
 
-    private fun startSearch() =
-        binding.drawerLayout.startSearchMode(
-            onStart = {
-                it.queryHint = getString(R.string.search_apps)
-                it.setQuery(settings.search, false)
-                it.showSoftInput()
-            },
-            onQuery = { query, _ ->
-                applyFilter(query)
-                settings.search = query
-                true
-            },
-            onEnd = { applyFilter() },
-            onBackBehavior = DISMISS,
+    private fun showSearchPill() =
+        binding.drawerLayout.showHomeSearchView(
+            searchModeListener,
+            enableVoiceSearch = canRecognizeSpeech(),
+            searchHint = getString(R.string.search_apps),
+            searchModeOnBackBehavior = DISMISS,
         )
+
+    private fun canRecognizeSpeech(): Boolean = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(packageManager) != null
+
+    private fun startSearch() = binding.drawerLayout.startSearchMode(searchModeListener, DISMISS)
 
     private fun initNavigation() {
         binding.navigationView.onSingleLaunchItemSelected(::onNavigationItemSelected)
