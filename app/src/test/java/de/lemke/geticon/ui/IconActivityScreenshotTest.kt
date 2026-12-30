@@ -26,6 +26,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import de.lemke.commonutils.HiltTestRule
+import de.lemke.commonutils.startColorOnPrimaryCheck
 import de.lemke.geticon.data.UserSettings
 import javax.inject.Inject
 import org.junit.Before
@@ -49,6 +50,7 @@ class IconActivityScreenshotTest {
     @Before
     fun resetSettings() {
         hiltRule.inject()
+        ApplicationProvider.getApplicationContext<HiltTestApplication>().startColorOnPrimaryCheck()
     }
 
     private fun captureIconScreenshot(fileName: String) {

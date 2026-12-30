@@ -52,6 +52,7 @@ import de.lemke.commonutils.bypassOobe
 import de.lemke.commonutils.data.SettingsRepository
 import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.pinLottieAnimations
+import de.lemke.commonutils.startColorOnPrimaryCheck
 import de.lemke.commonutils.tapHomeSearchPill
 import de.lemke.geticon.R
 import de.lemke.geticon.di.ClockModule
@@ -97,6 +98,7 @@ class MainActivityScreenshotTest {
     @Before
     fun setup() {
         hiltRule.inject()
+        ApplicationProvider.getApplicationContext<HiltTestApplication>().startColorOnPrimaryCheck()
         settings.bypassOobe()
         installFakeApps()
     }
