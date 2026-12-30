@@ -80,6 +80,10 @@ class BundleCertificateTest(unittest.TestCase):
             f"::error::app.aab has certificate SHA-256 {OTHER_SHA256}, expected {RELEASE_SHA256}",
         )
 
+    def test_rejects_an_additional_signer(self):
+        output = keytool_signer(RELEASE_SHA256) + keytool_signer(OTHER_SHA256).replace("Signer #1", "Signer #2")
+        self.assertIn(OTHER_SHA256, self.failure(output))
+
     def test_rejects_an_unsigned_bundle(self):
         self.assertEqual(
             self.failure("Not a signed jar file\n"),
