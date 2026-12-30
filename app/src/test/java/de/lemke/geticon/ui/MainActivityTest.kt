@@ -18,6 +18,7 @@ package de.lemke.geticon.ui
 
 import android.app.Activity
 import android.app.SearchManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
@@ -59,6 +60,7 @@ import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
 import de.lemke.commonutils.ui.utils.COMMONUTILS_KEY_IS_SEARCH_MODE
+import de.lemke.commonutils.ui.utils.onAppUpdateAvailable
 import de.lemke.commonutils.ui.utils.singleLaunchActivity
 import de.lemke.commonutils.ui.widget.NoEntryView
 import de.lemke.geticon.R
@@ -71,6 +73,7 @@ import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.PackageLookupModule
 import dev.oneuiproject.oneui.layout.NavDrawerLayout
 import dev.oneuiproject.oneui.navigation.widget.DrawerNavigationView
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldNotBeSameInstanceAs
@@ -89,6 +92,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -165,14 +169,29 @@ class MainActivityTest {
         itemId: Int,
     ) = activity.findViewById<DrawerNavigationView>(R.id.navigationView).findMenuItem(itemId) as MenuItemImpl
 
+    private fun optionsMenu(activity: MainActivity) = activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).toolbar.menu
+
+    private fun menuEntry(
+        activity: MainActivity,
+        itemId: Int,
+    ) = optionsMenu(activity).findItem(itemId) as MenuItemImpl
+
+    private fun menuTitles(activity: MainActivity) =
+        optionsMenu(activity)
+            .children
+            .filter { it.isVisible && it.itemId != R.id.menu_item_search && it.itemId != R.id.leaks_dest }
+            .map { it.title.toString() }
+            .toList()
+
     // While the keep condition holds, the splash-screen library cancels the first draw from a pre-draw listener on the content view.
     private fun MainActivity.isSplashKept(): Boolean = findViewById<View>(android.R.id.content).viewTreeObserver.dispatchOnPreDraw()
 
     private fun holdLookups(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { lookup.gate = it }
 
     @After
-    fun unmockDeviceInfo() {
+    fun unmockStatics() {
         unmockkStatic(DeviceInfo::class)
+        unmockkStatic(Context::onAppUpdateAvailable)
     }
 
     @After
@@ -427,10 +446,104 @@ class MainActivityTest {
     }
 
     @Test
-    fun navItem_extractApk_launchesFilePicker() {
+    fun phone_threeDotMenu_hasFourEntriesInOrder() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.extract_icon_from_apk_dest).invoke() shouldBe true
+                menuTitles(activity) shouldBe listOf("Extract icon from APK", "About GetIcon", "About me", "Settings")
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+de")
+    fun phone_threeDotMenu_hasGermanTitles() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                menuTitles(activity) shouldBe listOf("Icon aus APK extrahieren", "Über GetIcon", "Über mich", "Einstellungen")
+            }
+        }
+    }
+
+    @Test
+    fun phone_drawer_isDisabled() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val drawerLayout = activity.findViewById<NavDrawerLayout>(R.id.drawerLayout)
+                drawerLayout.isDrawerLocked() shouldBe true
+                drawerLayout.showNavigationButton shouldBe false
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp")
+    fun tablet_drawer_isEnabled_andMenuHasNoEntries() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isDrawerLocked() shouldBe false
+                menuTitles(activity) shouldBe emptyList()
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp")
+    fun tablet_drawer_startsClosedWithSettingsOnTop() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isOpen shouldBe false
+                val settingsRow = activity.findViewById<View>(R.id.commonutils_settings_dest)
+                val otherRows =
+                    listOf(R.id.extract_icon_from_apk_dest, R.id.commonutils_about_dest, R.id.commonutils_about_me_dest)
+                        .map { activity.findViewById<View>(it) }
+                otherRows.forEach { it.topInWindow() shouldBeGreaterThan settingsRow.topInWindow() }
+            }
+        }
+    }
+
+    @Test
+    fun phone_updateAvailable_aboutEntryHasBadge() {
+        mockkStatic(Context::onAppUpdateAvailable)
+        every { any<Context>().onAppUpdateAvailable(any()) } answers { secondArg<() -> Unit>()() }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                menuEntry(activity, R.id.commonutils_about_dest).badgeText shouldBe ""
+                menuEntry(activity, R.id.commonutils_settings_dest).badgeText shouldBe null
+            }
+        }
+    }
+
+    @Test
+    fun recreatedFromTablet_drawerIsClosed() {
+        val saved = Bundle()
+        RuntimeEnvironment.setQualifiers("sw600dp")
+        val tablet = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            tablet.get().findViewById<NavDrawerLayout>(R.id.drawerLayout).setDrawerOpen(true, animate = false)
+            idleMainLooper()
+            tablet.get().findViewById<NavDrawerLayout>(R.id.drawerLayout).isOpen shouldBe true
+            tablet.saveInstanceState(saved)
+        } finally {
+            tablet.destroy()
+        }
+        RuntimeEnvironment.setQualifiers("sw411dp-w411dp-h923dp")
+        val phone = Robolectric.buildActivity(MainActivity::class.java).setup(saved)
+        try {
+            idleMainLooper()
+            phone.get().findViewById<NavDrawerLayout>(R.id.drawerLayout).isOpen shouldBe false
+        } finally {
+            phone.destroy()
+        }
+    }
+
+    @Test
+    fun menuItem_extractApk_launchesFilePicker() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                menuEntry(activity, R.id.extract_icon_from_apk_dest).invoke() shouldBe true
                 shadowOf(activity).nextStartedActivityForResult?.intent?.type shouldBe
                     "application/vnd.android.package-archive"
             }
@@ -438,12 +551,12 @@ class MainActivityTest {
     }
 
     @Test
-    fun navItem_extractApkTwice_launchesFilePickerOnce() {
+    fun menuItem_extractApkTwice_launchesFilePickerOnce() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val extractItem = drawerItem(activity, R.id.extract_icon_from_apk_dest)
-                extractItem.invoke() shouldBe true
-                extractItem.invoke() shouldBe false
+                val extractItem = menuEntry(activity, R.id.extract_icon_from_apk_dest)
+                extractItem.invoke()
+                extractItem.invoke()
                 val shadowActivity = shadowOf(activity)
                 shadowActivity.nextStartedActivityForResult?.intent?.type shouldBe "application/vnd.android.package-archive"
                 shadowActivity.nextStartedActivityForResult shouldBe null
@@ -457,7 +570,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var pickerIntent: Intent
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.extract_icon_from_apk_dest).invoke()
+                menuEntry(activity, R.id.extract_icon_from_apk_dest).invoke()
                 pickerIntent = shadowOf(activity).nextStartedActivity
             }
             scenario.moveToState(Lifecycle.State.STARTED)
@@ -475,6 +588,7 @@ class MainActivityTest {
     }
 
     @Test
+    @Config(qualifiers = "sw600dp")
     fun drawerItem_doubleTap_navigatesOnce() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -489,45 +603,60 @@ class MainActivityTest {
     }
 
     @Test
-    fun navItem_about_navigates() {
+    fun menuItem_settings_doubleTap_startsOnce() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.commonutils_about_dest).invoke() shouldBe true
+                val settingsItem = menuEntry(activity, R.id.commonutils_settings_dest)
+                settingsItem.invoke()
+                settingsItem.invoke()
+                val shadowActivity = shadowOf(activity)
+                shadowActivity.nextStartedActivity?.component?.className shouldBe CommonUtilsSettingsActivity::class.java.name
+                shadowActivity.nextStartedActivity shouldBe null
+            }
+        }
+    }
+
+    @Test
+    fun menuItem_about_navigates() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                menuEntry(activity, R.id.commonutils_about_dest).invoke() shouldBe true
                 shadowOf(activity).nextStartedActivity?.component?.className shouldBe CommonUtilsAboutActivity::class.java.name
             }
         }
     }
 
     @Test
-    fun navItem_aboutMe_navigates() {
+    fun menuItem_aboutMe_navigates() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.commonutils_about_me_dest).invoke() shouldBe true
+                menuEntry(activity, R.id.commonutils_about_me_dest).invoke() shouldBe true
                 shadowOf(activity).nextStartedActivity?.component?.className shouldBe CommonUtilsAboutMeActivity::class.java.name
             }
         }
     }
 
     @Test
-    fun navItem_settings_navigates() {
+    fun menuItem_settings_navigates() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.commonutils_settings_dest).invoke() shouldBe true
+                menuEntry(activity, R.id.commonutils_settings_dest).invoke() shouldBe true
                 shadowOf(activity).nextStartedActivity?.component?.className shouldBe CommonUtilsSettingsActivity::class.java.name
             }
         }
     }
 
-    private fun navigateFromDrawer(
+    private fun navigate(
         itemId: Int,
         isOneUi: Boolean,
+        entry: (MainActivity, Int) -> MenuItemImpl = ::drawerItem,
     ): IntentForResult {
         mockkStatic(DeviceInfo::class)
         every { DeviceInfo.isOneUI() } returns isOneUi
         var started: IntentForResult? = null
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, itemId).invoke() shouldBe true
+                entry(activity, itemId).invoke() shouldBe true
                 started = shadowOf(activity).nextStartedActivityForResult
             }
         }
@@ -541,43 +670,43 @@ class MainActivityTest {
     @Test
     @Config(qualifiers = "sw600dp")
     fun navItem_about_oneUiTablet_popsOver() {
-        navigateFromDrawer(R.id.commonutils_about_dest, isOneUi = true)
+        navigate(R.id.commonutils_about_dest, isOneUi = true)
             .shouldBePopOver(CommonUtilsAboutActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw600dp")
     fun navItem_aboutMe_oneUiTablet_popsOver() {
-        navigateFromDrawer(R.id.commonutils_about_me_dest, isOneUi = true)
+        navigate(R.id.commonutils_about_me_dest, isOneUi = true)
             .shouldBePopOver(CommonUtilsAboutMeActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw600dp")
     fun navItem_settings_oneUiTablet_popsOver() {
-        navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = true)
+        navigate(R.id.commonutils_settings_dest, isOneUi = true)
             .shouldBePopOver(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw600dp")
     fun navItem_settings_nonOneUiTablet_startsPlainly() {
-        navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = false)
+        navigate(R.id.commonutils_settings_dest, isOneUi = false)
             .shouldBePlainStart(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw599dp")
-    fun navItem_settings_oneUiPhone_startsPlainly() {
-        navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = true)
+    fun menuItem_settings_oneUiPhone_startsPlainly() {
+        navigate(R.id.commonutils_settings_dest, isOneUi = true, entry = ::menuEntry)
             .shouldBePlainStart(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test
-    fun navItem_leaks_opensLeakCanary() {
+    fun menuItem_leaks_opensLeakCanary() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.leaks_dest).invoke() shouldBe true
+                menuEntry(activity, R.id.leaks_dest).invoke() shouldBe true
                 shadowOf(activity)
                     .nextStartedActivity
                     ?.component
@@ -1123,3 +1252,5 @@ class MainActivityTest {
         const val MISSING_PACKAGE = "com.nonexistent.pkg.test"
     }
 }
+
+private fun View.topInWindow(): Int = IntArray(2).also(::getLocationInWindow)[1]

@@ -39,6 +39,7 @@ import de.lemke.commonutils.data.SettingsRepository
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
+import de.lemke.commonutils.ui.utils.badgeOnAppUpdate
 import de.lemke.commonutils.ui.utils.collectState
 import de.lemke.commonutils.ui.utils.onSingleLaunchItemSelected
 import de.lemke.commonutils.ui.utils.onboardIfNeeded
@@ -46,6 +47,7 @@ import de.lemke.commonutils.ui.utils.popOverOrStartActivity
 import de.lemke.commonutils.ui.utils.registerForSingleLaunchResult
 import de.lemke.commonutils.ui.utils.restoreSearchAndActionMode
 import de.lemke.commonutils.ui.utils.saveSearchAndActionMode
+import de.lemke.commonutils.ui.utils.setupAdaptiveNavigation
 import de.lemke.commonutils.ui.utils.setupHeaderAndNavRail
 import de.lemke.commonutils.ui.utils.showSoftInput
 import de.lemke.commonutils.ui.utils.singleLaunch
@@ -77,6 +79,7 @@ class MainActivity : AbsFloatingScrollActivity() {
     private var appListDisplay = AppListDisplay.Pending
     private var submittedApps: List<AppInfoData>? = null
     private var holdsFullyDrawn = false
+    private var hasDrawer = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -92,7 +95,7 @@ class MainActivity : AbsFloatingScrollActivity() {
         holdsFullyDrawn = true
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        initDrawer()
+        initNavigation()
         initAppPicker()
         applyFilter()
         collectState(viewModel.installedApps, minActiveState = RESUMED) { if (it is InstalledApps.Failed) onInstalledAppsFailed(it) }
@@ -120,6 +123,11 @@ class MainActivity : AbsFloatingScrollActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_main, menu)
+        if (hasDrawer) {
+            menu.setGroupVisible(R.id.menu_navigation_group, false)
+        } else {
+            menu.findItem(R.id.commonutils_about_dest).badgeOnAppUpdate(this)
+        }
         return true
     }
 
@@ -131,9 +139,16 @@ class MainActivity : AbsFloatingScrollActivity() {
             }
 
             else -> {
-                super.onOptionsItemSelected(item)
+                selectNavigationItem(item) || super.onOptionsItemSelected(item)
             }
         }
+
+    /** Handles a tap on a menu entry. A tap that the launch latch drops is handled too. */
+    private fun selectNavigationItem(item: MenuItem): Boolean {
+        var handled = true
+        singleLaunch { handled = onNavigationItemSelected(item) }
+        return handled
+    }
 
     private fun keepsSplash(): Boolean = viewModel.installedApps.value.keepsSplash(appListDisplay)
 
@@ -211,10 +226,11 @@ class MainActivity : AbsFloatingScrollActivity() {
             onBackBehavior = DISMISS,
         )
 
-    private fun initDrawer() {
+    private fun initNavigation() {
         binding.navigationView.onSingleLaunchItemSelected(::onNavigationItemSelected)
         binding.drawerLayout.setTitle(getString(R.string.app_name))
         binding.drawerLayout.setupHeaderAndNavRail(getString(R.string.about_app))
+        hasDrawer = binding.drawerLayout.setupAdaptiveNavigation(binding.navigationView)
     }
 
     @VisibleForTesting(otherwise = PRIVATE)

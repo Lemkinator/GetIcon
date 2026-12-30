@@ -17,6 +17,7 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools">
+
     <item
         android:id="@+id/menu_item_search"
         android:icon="@drawable/ic_oui_search"
@@ -24,4 +25,30 @@
         app:iconTint="?actionMenuTextColor"
         app:showAsAction="always"
         tools:ignore="AppCompatResource" />
+
+    <group android:id="@+id/menu_navigation_group">
+
+        <item
+            android:id="@+id/extract_icon_from_apk_dest"
+            android:title="@string/extract_icon_from_apk" />
+
+        <item
+            android:id="@+id/commonutils_about_dest"
+            android:title="@string/about_app" />
+
+        <item
+            android:id="@+id/commonutils_about_me_dest"
+            android:title="@string/commonutils_about_me" />
+
+        <item
+            android:id="@+id/commonutils_settings_dest"
+            android:title="@string/commonutils_settings" />
+
+        <item
+            android:id="@+id/leaks_dest"
+            android:title="@string/memory_leaks"
+            android:visible="@bool/leaks_menu_visible" />
+
+    </group>
+
 </menu>
