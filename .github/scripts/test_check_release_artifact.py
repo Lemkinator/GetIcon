@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import check_release_apk
+import check_release_artifact
 
 RELEASE_SHA256 = "df647a9fe39b57589db8405efeaba62c097d5de2ca053dd01f90f155426bb251"
 OTHER_SHA256 = "0528892983b4becd285996108fc1be4f63ca39fd6ec173262055aac3fffefdc6"
@@ -17,10 +17,10 @@ def signer(prefix, sha256, name="CN=Example"):
 class CertificateTest(unittest.TestCase):
     def check(self, output):
         with (
-            mock.patch.object(check_release_apk, "run_build_tool", return_value=output),
+            mock.patch.object(check_release_artifact, "run_build_tool", return_value=output),
             mock.patch("sys.stdout", io.StringIO()),
         ):
-            check_release_apk.main(["certificate", "app.apk", RELEASE_SHA256.upper()])
+            check_release_artifact.main(["certificate", "app.apk", RELEASE_SHA256.upper()])
 
     def failure(self, output):
         with self.assertRaises(SystemExit) as raised:
@@ -57,10 +57,10 @@ def keytool_signer(sha256, owner="CN=Example"):
 class BundleCertificateTest(unittest.TestCase):
     def check(self, output):
         with (
-            mock.patch.object(check_release_apk, "run_keytool", return_value=output),
+            mock.patch.object(check_release_artifact, "run_keytool", return_value=output),
             mock.patch("sys.stdout", io.StringIO()),
         ):
-            check_release_apk.main(["bundle-certificate", "app.aab", RELEASE_SHA256])
+            check_release_artifact.main(["bundle-certificate", "app.aab", RELEASE_SHA256])
 
     def failure(self, output):
         with self.assertRaises(SystemExit) as raised:
@@ -94,10 +94,10 @@ class BundleCertificateTest(unittest.TestCase):
 class ManifestTest(unittest.TestCase):
     def check(self, output):
         with (
-            mock.patch.object(check_release_apk, "run_build_tool", return_value=output),
+            mock.patch.object(check_release_artifact, "run_build_tool", return_value=output),
             mock.patch("sys.stdout", io.StringIO()),
         ):
-            check_release_apk.main(["manifest", "app.apk"])
+            check_release_artifact.main(["manifest", "app.apk"])
 
     def failure(self, output):
         with self.assertRaises(SystemExit) as raised:

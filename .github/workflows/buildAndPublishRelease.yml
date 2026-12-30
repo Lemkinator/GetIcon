@@ -107,11 +107,11 @@ jobs:
 
       - name: Check APK signature
         if: steps.version_info.outputs.changed == 'true'
-        run: python3 .github/scripts/check_release_apk.py certificate "$RELEASE_APK" "$RELEASE_CERT_SHA256"
+        run: python3 .github/scripts/check_release_artifact.py certificate "$RELEASE_APK" "$RELEASE_CERT_SHA256"
 
       - name: Check APK manifest
         if: steps.version_info.outputs.changed == 'true'
-        run: python3 .github/scripts/check_release_apk.py manifest "$RELEASE_APK"
+        run: python3 .github/scripts/check_release_artifact.py manifest "$RELEASE_APK"
 
       - name: Prepare Play Store release
         if: steps.version_info.outputs.changed == 'true'
@@ -124,7 +124,7 @@ jobs:
 
       - name: Check bundle signature
         if: steps.version_info.outputs.changed == 'true'
-        run: python3 .github/scripts/check_release_apk.py bundle-certificate app/build/outputs/bundle/release/app-release.aab "$RELEASE_CERT_SHA256"
+        run: python3 .github/scripts/check_release_artifact.py bundle-certificate app/build/outputs/bundle/release/app-release.aab "$RELEASE_CERT_SHA256"
 
       - name: Create GitHub Release
         if: steps.version_info.outputs.changed == 'true'
