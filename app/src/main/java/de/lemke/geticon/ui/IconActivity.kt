@@ -20,9 +20,10 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import android.view.ViewGroup.MarginLayoutParams
 import android.widget.CompoundButton
 import androidx.activity.viewModels
-import androidx.core.view.updatePadding
+import androidx.core.view.updateLayoutParams
 import androidx.core.widget.SeslScrollable
 import androidx.lifecycle.Lifecycle.State.RESUMED
 import dagger.hilt.android.AndroidEntryPoint
@@ -88,7 +89,7 @@ class IconActivity : AbsFloatingScrollActivity() {
         navBarInset: Int,
         ablCurrentHeight: Int,
     ) {
-        binding.sidePanel?.updatePadding(bottom = bottomOcclusion + ablCurrentHeight)
+        binding.sidePanel?.updateLayoutParams<MarginLayoutParams> { bottomMargin = bottomOcclusion + ablCurrentHeight }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

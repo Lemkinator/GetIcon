@@ -78,6 +78,7 @@ import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_BACKGROUND_COLOR
 import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.IconRendererModule
 import de.lemke.geticon.domain.model.IconKind
+import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
@@ -1216,6 +1217,7 @@ class IconActivityTest {
     fun preview_scrolledDown_endsAbovePanel_onSmallScreen() = assertPreviewEndsAbovePanel()
 
     private fun assertPreviewEndsAbovePanel() {
+        renderer.bitmap = Bitmap.createBitmap(64, 2000, Bitmap.Config.ARGB_8888)
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { it.findViewById<NestedScrollView>(R.id.preview).fullScroll(View.FOCUS_DOWN) }
@@ -1245,6 +1247,78 @@ class IconActivityTest {
                 listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).forEach {
                     activity.findViewById<View>(it).boundsInWindow().bottom shouldBeLessThanOrEqual navigationBarTop
                 }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h200dp-land")
+    fun landscape_lowWindow_everyPanelControlCanBeReached() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            panelControls.forEach { id ->
+                scenario.onActivity { activity ->
+                    val control = activity.findViewById<View>(id)
+                    control.requestRectangleOnScreen(Rect(0, 0, control.width, control.height), true)
+                }
+                idleMainLooper()
+                scenario.onActivity { activity ->
+                    val control = activity.findViewById<View>(id)
+                    val visible = Rect()
+                    control.getGlobalVisibleRect(visible) shouldBe true
+                    visible.height() shouldBe control.height
+                    (control as? Button)?.let { it.height shouldBeGreaterThanOrEqual it.minHeight }
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w411dp-h891dp")
+    fun panel_rightToLeft_isMirrored() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                assertStartsRightOf(activity, R.id.size_seekbar, R.id.size_edittext)
+                assertStartsRightOf(activity, R.id.masked_checkbox, R.id.color_checkbox)
+                assertStartsRightOf(activity, R.id.colorButtonBackground, R.id.colorButtonForeground)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w891dp-h411dp-land")
+    fun landscape_rightToLeft_panelIsLeftOfPreview() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { assertStartsRightOf(it, R.id.preview, R.id.sidePanel) }
+        }
+    }
+
+    private fun assertStartsRightOf(
+        activity: IconActivity,
+        first: Int,
+        second: Int,
+    ) {
+        activity.findViewById<View>(second).boundsInWindow().right shouldBeLessThanOrEqual
+            activity.findViewById<View>(first).boundsInWindow().left
+    }
+
+    @Test
+    fun panelControls_haveNamesForAccessibility() = assertPanelControlNames()
+
+    @Test
+    @Config(qualifiers = "land")
+    fun panelControls_haveNamesForAccessibility_inLandscape() = assertPanelControlNames()
+
+    private fun assertPanelControlNames() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                panelControls.map { id ->
+                    val node = activity.findViewById<View>(id).createAccessibilityNodeInfo()
+                    (node.contentDescription ?: node.hintText ?: node.text)?.toString()
+                } shouldBe listOf("Size", "Size", "Masked", "Color", "Background", "Foreground")
             }
         }
     }
@@ -1326,6 +1400,16 @@ class IconActivityTest {
     companion object {
         private const val NAVIGATION_BAR_HEIGHT = 48
         private val testBitmap: Bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+
+        private val panelControls =
+            listOf(
+                R.id.size_seekbar,
+                R.id.size_edittext,
+                R.id.masked_checkbox,
+                R.id.color_checkbox,
+                R.id.colorButtonBackground,
+                R.id.colorButtonForeground,
+            )
     }
 }
 
