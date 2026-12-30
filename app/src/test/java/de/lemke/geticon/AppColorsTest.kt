@@ -18,6 +18,8 @@ package de.lemke.geticon
 
 import android.content.Context
 import androidx.appcompat.view.ContextThemeWrapper
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.material.color.MaterialColors
@@ -28,10 +30,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import androidx.appcompat.R as appcompatR
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = HiltTestApplication::class, sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppColorsTest {
     @get:Rule
     val closeTestResources = HiltTestRule.closeResourcesRule()
@@ -49,6 +53,20 @@ class AppColorsTest {
     fun darkTheme_usesLightBerry_andLauncherIconKeepsBerry() {
         primaryColor() shouldBe 0xFFD49BC4.toInt()
         context.getColor(R.color.primary_color) shouldBe 0xFF94517F.toInt()
+    }
+
+    @Test
+    fun splashIcon_hasLauncherIconColor() = assertSplashIconColor()
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun splashIcon_hasLauncherIconColor_inDarkMode() = assertSplashIconColor()
+
+    private fun assertSplashIconColor() {
+        listOf(R.drawable.ic_splash, R.drawable.ic_splash_animated).forEach { id ->
+            val splash = checkNotNull(ContextCompat.getDrawable(context, id)).toBitmap(width = 240, height = 240)
+            splash.getPixel(66, 120) shouldBe context.getColor(R.color.primary_color)
+        }
     }
 
     private fun primaryColor() =
