@@ -115,6 +115,7 @@ class IconActivity : AbsFloatingScrollActivity() {
 
     private fun initViews() {
         binding.icon.setOnLongClickListener { copyIcon() }
+        binding.sidePanel?.isNestedScrollingEnabled = false
         binding.maskedCheckbox.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
             if (!isRendering) viewModel.onMaskChanged(isChecked)
         }
