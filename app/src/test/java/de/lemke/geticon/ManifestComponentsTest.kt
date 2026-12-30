@@ -47,6 +47,7 @@ class ManifestComponentsTest {
             components.shouldContainExactlyInAnyOrder(
                 "androidx.core.content.FileProvider",
                 "androidx.startup.InitializationProvider",
+                "de.lemke.commonutils.ui.utils.ColorOnPrimaryProvider",
                 "leakcanary.internal.LeakCanaryFileProvider",
                 "leakcanary.internal.MainProcessAppWatcherInstaller",
                 "leakcanary.internal.PlumberInstaller",
