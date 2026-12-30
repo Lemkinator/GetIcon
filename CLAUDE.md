@@ -94,7 +94,7 @@ Layered architecture (data/domain/ui) with ViewModels per activity:
   (`@Provides @Singleton` builds the single `UserSettings` instance) and
   `SettingsBindModule` (`@Binds` redirects `SettingsRepository`-typed requests
   to that instance). `PackageLookupModule` binds `PackageLookup` to
-  `DefaultPackageLookup`; `AppCoroutinesModule` includes the common-utils `CommonUtilsCoroutinesModule` (dispatcher and application-scope
+  `DefaultPackageLookup`; `ClockModule` provides the `Clock` of the home background; `AppCoroutinesModule` includes the common-utils `CommonUtilsCoroutinesModule` (dispatcher and application-scope
   qualifiers); `BitmapExporterModule` provides `DefaultBitmapExporter`, which writes
   the icon to a public directory, a picked document, the clipboard cache or the share cache
 

@@ -30,28 +30,32 @@
         app:layout_location="drawer_panel"
         app:menu="@menu/menu_navigation" />
 
-    <dev.oneuiproject.oneui.widget.RoundedFrameLayout
+    <de.lemke.commonutils.ui.widget.HomeBackgroundView
+        android:id="@+id/homeBackground"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        app:edgeInsetLeft="10dp"
-        app:edgeInsetRight="10dp"
-        app:roundedCorners="top_right|top_left">
+        app:layout_location="backdrop" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
 
         <androidx.picker.widget.SeslAppPickerGridView
             android:id="@+id/appPicker"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_marginHorizontal="10dp"
-            android:background="?android:colorBackground"
             android:clipToPadding="false"
             android:scrollbarStyle="outsideOverlay"
+            app:seslRoundedCorner="none"
             app:strategy="de.lemke.geticon.ui.widget.AppPickerStrategy" />
 
         <de.lemke.commonutils.ui.widget.NoEntryView
             android:id="@+id/noEntryView"
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+            android:layout_height="match_parent"
+            app:roundedCorners="none" />
 
-    </dev.oneuiproject.oneui.widget.RoundedFrameLayout>
+    </FrameLayout>
 
 </dev.oneuiproject.oneui.layout.NavDrawerLayout>

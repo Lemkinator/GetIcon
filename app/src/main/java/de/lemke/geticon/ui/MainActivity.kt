@@ -66,6 +66,7 @@ import dev.oneuiproject.oneui.ktx.setSearchableInfoFrom
 import dev.oneuiproject.oneui.layout.ToolbarLayout
 import dev.oneuiproject.oneui.layout.ToolbarLayout.SearchModeOnBackBehavior.DISMISS
 import dev.oneuiproject.oneui.recyclerview.ktx.hideSoftInputOnScroll
+import java.time.Clock
 import javax.inject.Inject
 import de.lemke.commonutils.android.R as commonutilsAndroidR
 
@@ -73,6 +74,9 @@ import de.lemke.commonutils.android.R as commonutilsAndroidR
 class MainActivity : AbsFloatingScrollActivity() {
     @Inject
     lateinit var settings: SettingsRepository
+
+    @Inject
+    lateinit var clock: Clock
 
     private lateinit var binding: ActivityMainBinding
     private val viewModel: MainViewModel by viewModels()
@@ -128,6 +132,7 @@ class MainActivity : AbsFloatingScrollActivity() {
         holdsFullyDrawn = true
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.homeBackground.clock = clock
         initNavigation()
         initAppPicker()
         applyFilter()
@@ -279,6 +284,7 @@ class MainActivity : AbsFloatingScrollActivity() {
     private fun initAppPicker() {
         binding.appPicker.apply {
             appListOrder = ORDER_ASCENDING
+            seslSetFillBottomEnabled(false)
             seslSetIndexTipEnabled(true, resources.getDimensionPixelSize(R.dimen.index_tip_top_margin))
             hideSoftInputOnScroll()
             setOnItemClickEventListener { _, appInfo -> onAppPickerItemClick(appInfo) }

@@ -24,6 +24,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
@@ -36,6 +38,7 @@ import android.widget.TextView
 import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.core.content.IntentCompat
 import androidx.core.view.children
+import androidx.core.view.drawToBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.picker.model.AppData.GridAppDataBuilder
@@ -67,6 +70,7 @@ import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
 import de.lemke.commonutils.ui.utils.COMMONUTILS_KEY_IS_SEARCH_MODE
 import de.lemke.commonutils.ui.utils.onAppUpdateAvailable
 import de.lemke.commonutils.ui.utils.singleLaunchActivity
+import de.lemke.commonutils.ui.widget.HomeBackgroundView
 import de.lemke.commonutils.ui.widget.NoEntryView
 import de.lemke.geticon.R
 import de.lemke.geticon.data.ApkImporter
@@ -75,6 +79,7 @@ import de.lemke.geticon.data.FakePackageLookup
 import de.lemke.geticon.data.PackageLookup
 import de.lemke.geticon.di.ApkImporterModule
 import de.lemke.geticon.di.AppCoroutinesModule
+import de.lemke.geticon.di.ClockModule
 import de.lemke.geticon.di.PackageLookupModule
 import dev.oneuiproject.oneui.layout.NavDrawerLayout
 import dev.oneuiproject.oneui.navigation.widget.DrawerNavigationView
@@ -88,6 +93,9 @@ import io.kotest.matchers.types.shouldNotBeSameInstanceAs
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -118,7 +126,7 @@ import dev.oneuiproject.oneui.design.R as oneuiDesignR
 @RunWith(AndroidJUnit4::class)
 @Config(application = HiltTestApplication::class, sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@UninstallModules(AppCoroutinesModule::class, ApkImporterModule::class, PackageLookupModule::class)
+@UninstallModules(AppCoroutinesModule::class, ApkImporterModule::class, ClockModule::class, PackageLookupModule::class)
 class MainActivityTest {
     @get:Rule(order = 0)
     val hiltRule = HiltTestRule(this)
@@ -144,6 +152,10 @@ class MainActivityTest {
     @IoDispatcher
     @JvmField
     val ioDispatcher: CoroutineDispatcher = Dispatchers.Main
+
+    @BindValue
+    @JvmField
+    val clock: Clock = Clock.fixed(Instant.parse("2026-12-30T12:00:00Z"), ZoneOffset.UTC)
 
     @Inject
     lateinit var settings: SettingsRepository
@@ -310,6 +322,64 @@ class MainActivityTest {
             activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe false
         } finally {
             controller.destroy()
+        }
+    }
+
+    @Test
+    fun startPage_backdropIsBehindGrid_andGridHasNoBackground() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val backdrop = activity.findViewById<View>(R.id.homeBackground)
+                val page = activity.findViewById<ViewGroup>(R.id.drawerLayout)
+                backdrop.isImportantForAccessibility shouldBe false
+                generateSequence(activity.appPicker as View) { it.parent as? View }
+                    .takeWhile { it != backdrop.parent }
+                    .forEach { ((it.background as? ColorDrawable)?.color ?: Color.TRANSPARENT) shouldBe Color.TRANSPARENT }
+                page.height shouldBe backdrop.height
+            }
+        }
+    }
+
+    @Test
+    fun startPage_gridPaintsNothingOverBackdrop() {
+        addApps(1)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val grid = activity.appPicker.drawToBitmap()
+                val points =
+                    listOf(
+                        0 to 0,
+                        grid.width - 1 to 0,
+                        0 to grid.height - 1,
+                        grid.width - 1 to grid.height - 1,
+                        grid.width / 2 to grid.height / 2,
+                    )
+                points.map { (x, y) -> grid.getPixel(x, y) } shouldBe List(points.size) { Color.TRANSPARENT }
+            }
+        }
+    }
+
+    @Test
+    fun emptySearch_paintsNothingOverBackdropCorners() {
+        settings.search = "no such app"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.tapHomeSearchPill() }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val emptyState = activity.findViewById<View>(R.id.noEntryView).drawToBitmap()
+                val right = emptyState.width - 1
+                val bottom = emptyState.height - 1
+                listOf(0 to 0, right to 0, 0 to bottom, right to bottom).map { (x, y) -> emptyState.getPixel(x, y) } shouldBe
+                    List(4) { Color.TRANSPARENT }
+            }
+        }
+    }
+
+    @Test
+    fun startPage_usesInjectedClock() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.findViewById<HomeBackgroundView>(R.id.homeBackground).clock shouldBe clock }
         }
     }
 
