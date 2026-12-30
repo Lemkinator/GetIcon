@@ -19,8 +19,6 @@ package de.lemke.geticon.ui
 import android.content.Intent
 import android.content.Intent.ACTION_SEARCH
 import android.content.pm.ApplicationInfo
-import android.os.Build.VERSION.SDK_INT
-import android.os.Build.VERSION_CODES
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -28,10 +26,10 @@ import androidx.activity.result.contract.ActivityResultContracts.GetContent
 import androidx.activity.viewModels
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.VisibleForTesting.Companion.PRIVATE
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.SeslScrollable
 import androidx.lifecycle.Lifecycle.State.RESUMED
 import androidx.picker.model.AppInfo
 import androidx.picker.model.AppInfoData
@@ -58,20 +56,17 @@ import de.lemke.geticon.R
 import de.lemke.geticon.databinding.ActivityMainBinding
 import de.lemke.geticon.openLeakCanary
 import de.lemke.geticon.ui.IconActivity.Companion.KEY_APPLICATION_INFO
-import dev.oneuiproject.oneui.delegates.AppBarAwareYTranslator
-import dev.oneuiproject.oneui.delegates.ViewYTranslator
+import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
 import dev.oneuiproject.oneui.ktx.hideSoftInput
+import dev.oneuiproject.oneui.layout.ToolbarLayout
 import dev.oneuiproject.oneui.layout.ToolbarLayout.SearchModeOnBackBehavior.DISMISS
 import dev.oneuiproject.oneui.layout.startSearchMode
-import dev.oneuiproject.oneui.recyclerview.ktx.configureImmBottomPadding
 import dev.oneuiproject.oneui.recyclerview.ktx.hideSoftInputOnScroll
 import javax.inject.Inject
 import de.lemke.commonutils.android.R as commonutilsAndroidR
 
 @AndroidEntryPoint
-class MainActivity :
-    AppCompatActivity(),
-    ViewYTranslator by AppBarAwareYTranslator() {
+class MainActivity : AbsFloatingScrollActivity() {
     @Inject
     lateinit var settings: SettingsRepository
 
@@ -106,6 +101,12 @@ class MainActivity :
         collectState(viewModel.appLookup, minActiveState = RESUMED) { if (it is AppLookup.Result) onAppLookupResult(it) }
         savedInstanceState?.restoreSearchAndActionMode(onSearchMode = { startSearch() })
     }
+
+    override fun getLayout(): ToolbarLayout = binding.drawerLayout
+
+    override fun getScrollingView(): SeslScrollable = binding.appPicker
+
+    override fun autoApplyBottomPadding(): Boolean = true
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -214,8 +215,6 @@ class MainActivity :
         binding.navigationView.onSingleLaunchItemSelected(::onNavigationItemSelected)
         binding.drawerLayout.setTitle(getString(R.string.app_name))
         binding.drawerLayout.setupHeaderAndNavRail(getString(R.string.about_app))
-        binding.drawerLayout.isImmersiveScroll = true
-        binding.noEntryView.translateYWithAppBar(binding.drawerLayout.appBarLayout, this)
     }
 
     @VisibleForTesting(otherwise = PRIVATE)
@@ -240,7 +239,6 @@ class MainActivity :
                 insets
             }
             hideSoftInputOnScroll()
-            if (SDK_INT >= VERSION_CODES.R) configureImmBottomPadding(binding.drawerLayout)
             setOnItemClickEventListener { _, appInfo -> onAppPickerItemClick(appInfo) }
         }
     }

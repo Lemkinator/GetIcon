@@ -99,7 +99,6 @@ import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowToast
 import androidx.appcompat.R as appcompatR
 import de.lemke.commonutils.android.R as commonutilsAndroidR
-import dev.oneuiproject.oneui.design.R as oneuiDesignR
 
 @HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
@@ -742,18 +741,6 @@ class MainActivityTest {
             idleMainLooper()
             scenario.onActivity { activity ->
                 ShadowToast.getTextOfLatestToast() shouldBe "App not found"
-            }
-        }
-    }
-
-    @Test
-    @Config(sdk = [29])
-    fun initAppPicker_belowApiR_skipsImmBottomPadding() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            idleMainLooper()
-            scenario.state shouldBe Lifecycle.State.RESUMED
-            scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.appPicker).getTag(oneuiDesignR.id.tag_rv_imm_bottom_padding_listener) shouldBe null
             }
         }
     }

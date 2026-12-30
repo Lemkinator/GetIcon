@@ -22,7 +22,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.widget.CompoundButton
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.SeslScrollable
 import androidx.lifecycle.Lifecycle.State.RESUMED
 import com.google.android.material.appbar.model.ButtonModel
 import com.google.android.material.appbar.model.SuggestAppBarModel
@@ -45,17 +45,15 @@ import de.lemke.geticon.R
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.databinding.ActivityIconBinding
-import dev.oneuiproject.oneui.delegates.AppBarAwareYTranslator
-import dev.oneuiproject.oneui.delegates.ViewYTranslator
+import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
 import dev.oneuiproject.oneui.ktx.hideSoftInput
 import dev.oneuiproject.oneui.ktx.onProgressChanged
+import dev.oneuiproject.oneui.layout.ToolbarLayout
 import java.util.Locale
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class IconActivity :
-    AppCompatActivity(),
-    ViewYTranslator by AppBarAwareYTranslator() {
+class IconActivity : AbsFloatingScrollActivity() {
     @Inject
     lateinit var inAppReview: InAppReview
 
@@ -79,6 +77,12 @@ class IconActivity :
         collectState(viewModel.exit, minActiveState = RESUMED) { if (it is IconExit.Reason) onExit(it) }
     }
 
+    override fun getLayout(): ToolbarLayout = binding.root
+
+    override fun getScrollingView(): SeslScrollable = binding.preview
+
+    override fun autoApplyBottomPadding(): Boolean = true
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_icon, menu)
         return true
@@ -101,7 +105,6 @@ class IconActivity :
     }
 
     private fun initViews() {
-        binding.icon.translateYWithAppBar(binding.root.appBarLayout, this)
         binding.icon.setOnLongClickListener { copyIcon() }
         binding.maskedCheckbox.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
             if (!isRendering) viewModel.onMaskChanged(isChecked)

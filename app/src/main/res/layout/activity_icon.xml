@@ -23,6 +23,7 @@
     app:showNavButtonAsBack="true">
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/preview"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true"
@@ -54,7 +55,7 @@
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
         android:paddingVertical="8dp"
-        app:layout_location="footer">
+        app:layout_location="bottom_floating">
 
         <LinearLayout
             android:layout_width="match_parent"
