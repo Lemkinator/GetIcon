@@ -22,11 +22,9 @@ import android.view.Menu
 import android.view.MenuItem
 import android.widget.CompoundButton
 import androidx.activity.viewModels
+import androidx.core.view.updatePadding
 import androidx.core.widget.SeslScrollable
 import androidx.lifecycle.Lifecycle.State.RESUMED
-import com.google.android.material.appbar.model.ButtonModel
-import com.google.android.material.appbar.model.SuggestAppBarModel
-import com.google.android.material.appbar.model.view.SuggestAppBarView
 import dagger.hilt.android.AndroidEntryPoint
 import de.lemke.commonutils.ui.utils.BitmapExport
 import de.lemke.commonutils.ui.utils.InAppReview
@@ -49,6 +47,8 @@ import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
 import dev.oneuiproject.oneui.ktx.hideSoftInput
 import dev.oneuiproject.oneui.ktx.onProgressChanged
 import dev.oneuiproject.oneui.layout.ToolbarLayout
+import dev.oneuiproject.oneui.layout.suggestion.ButtonData
+import dev.oneuiproject.oneui.layout.suggestion.SuggestAppBarData
 import java.util.Locale
 import javax.inject.Inject
 
@@ -82,6 +82,14 @@ class IconActivity : AbsFloatingScrollActivity() {
     override fun getScrollingView(): SeslScrollable = binding.preview
 
     override fun autoApplyBottomPadding(): Boolean = true
+
+    override fun onBottomOcclusionChanged(
+        bottomOcclusion: Int,
+        navBarInset: Int,
+        ablCurrentHeight: Int,
+    ) {
+        binding.sidePanel?.updatePadding(bottom = bottomOcclusion + ablCurrentHeight)
+    }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_icon, menu)
@@ -163,7 +171,7 @@ class IconActivity : AbsFloatingScrollActivity() {
         binding.colorButtonBackground.bindColorSwatch(style.backgroundColor, colorButtonsEnabled)
         binding.colorButtonForeground.bindColorSwatch(style.foregroundColor, colorButtonsEnabled)
         if (!suggestViewSet && state.icon != null) {
-            binding.root.setAppBarSuggestView(createSuggestAppBarModel())
+            binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true
         }
     }
@@ -221,21 +229,11 @@ class IconActivity : AbsFloatingScrollActivity() {
         return true
     }
 
-    private fun createSuggestAppBarModel(): SuggestAppBarModel<SuggestAppBarView> =
-        SuggestAppBarModel
-            .Builder(this)
-            .apply {
-                setTitle(getString(R.string.long_press_icon_to_copy_to_clipboard))
-                setCloseClickListener { _, _ -> binding.root.setAppBarSuggestView(null) }
-                setButtons(
-                    arrayListOf(
-                        ButtonModel(
-                            text = getString(R.string.copy_icon),
-                            clickListener = { _, _ -> copyIcon() },
-                        ),
-                    ),
-                )
-            }.build()
+    private fun copySuggestion() =
+        SuggestAppBarData(
+            title = getString(R.string.long_press_icon_to_copy_to_clipboard),
+            buttons = listOf(ButtonData(getString(R.string.copy_icon)) { _, _ -> copyIcon() }),
+        )
 
     companion object {
         const val KEY_APPLICATION_INFO = "applicationInfo"
