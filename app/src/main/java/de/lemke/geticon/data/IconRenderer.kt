@@ -37,6 +37,7 @@ import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import de.lemke.geticon.domain.model.RenderedIcon
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 interface IconRenderer {
     /** Loads the label of [applicationInfo], falling back to its package name. */
@@ -94,10 +95,13 @@ class DefaultIconRenderer @Inject constructor(
 
     private fun AdaptiveIconDrawable.drawLayers(style: IconStyle): Bitmap {
         val bitmap = createBitmap(style.size, style.size)
-        setBounds(0, 0, style.size, style.size)
+        val side = (VISIBLE_SIDE_DP * context.resources.displayMetrics.density).roundToInt()
+        setBounds(0, 0, side, side)
         var foreground = foreground.mutate()
         if (style.colorEnabled && SDK_INT >= TIRAMISU) monochrome?.let { foreground = it.mutate() }
         val canvas = Canvas(bitmap)
+        val scale = style.size / side.toFloat()
+        canvas.scale(scale, scale)
         if (style.maskEnabled) canvas.clipPath(iconMask)
         if (style.colorEnabled) {
             canvas.drawColor(style.backgroundColor)
@@ -111,5 +115,10 @@ class DefaultIconRenderer @Inject constructor(
             foreground.draw(canvas)
         }
         return bitmap
+    }
+
+    private companion object {
+        /** The visible part of a 108 dp icon layer. Apps set margins in its layers in dp. */
+        const val VISIBLE_SIDE_DP = 72
     }
 }

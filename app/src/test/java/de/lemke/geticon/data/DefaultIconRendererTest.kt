@@ -32,10 +32,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.App
 import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlin.math.roundToInt
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,6 +92,23 @@ class DefaultIconRendererTest {
             )
         result.bitmap.centerPixel() shouldBe Color.BLUE
         result.bitmap.getPixel(0, 0) shouldBe Color.TRANSPARENT
+    }
+
+    @Test
+    fun `keeps a fixed margin in proportion at every size`() {
+        val density =
+            ApplicationProvider
+                .getApplicationContext<App>()
+                .resources.displayMetrics.density
+        density shouldBe 2.625f
+        val icon = AdaptiveIconDrawable(ColorDrawable(Color.RED), InsetDrawable(ColorDrawable(Color.BLUE), (27 * density).roundToInt()))
+        for (size in listOf(64, 256, 1024)) {
+            val bitmap = renderer.render(app { icon }, plain(size = size)).bitmap
+            withClue("size $size") {
+                bitmap.centerPixel() shouldBe Color.BLUE
+                bitmap.getPixel(size * 4 / 100, size / 2) shouldBe Color.RED
+            }
+        }
     }
 
     @Test
