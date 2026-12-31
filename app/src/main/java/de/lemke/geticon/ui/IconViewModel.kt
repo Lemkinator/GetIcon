@@ -43,8 +43,10 @@ import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +54,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class IconUiState(
     val preview: Bitmap? = null,
@@ -89,7 +92,7 @@ class IconViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val userSettings: UserSettings,
     private val renderer: IconRenderer,
-    exporter: BitmapExporter,
+    private val exporter: BitmapExporter,
     private val apkImporter: ApkImporter,
 ) : ViewModel() {
     private val applicationInfo: ApplicationInfo? = savedStateHandle.get<ApplicationInfo>(IconActivity.KEY_APPLICATION_INFO)
@@ -198,8 +201,22 @@ class IconViewModel @Inject constructor(
 
     fun onDocumentPicked(pick: DocumentPick) {
         when (pick) {
-            is DocumentPick.Created -> viewModelScope.launch { exportHolder.onDocumentPicked(pick, generate()?.bitmap) }
-            DocumentPick.Canceled, DocumentPick.MissingUri -> exportHolder.onDocumentPicked(pick, null)
+            is DocumentPick.Created -> {
+                viewModelScope.launch {
+                    val icon =
+                        try {
+                            generate()
+                        } catch (e: CancellationException) {
+                            withContext(NonCancellable) { exporter.deleteCreatedDocument(pick.uri) }
+                            throw e
+                        }
+                    exportHolder.onDocumentPicked(pick, icon?.bitmap)
+                }
+            }
+
+            DocumentPick.Canceled, DocumentPick.MissingUri -> {
+                exportHolder.onDocumentPicked(pick, null)
+            }
         }
     }
 

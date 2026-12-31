@@ -628,6 +628,16 @@ class IconViewModelTest : ShouldSpec(
                     exporter.deletedDocuments shouldBe emptyList()
                 }
 
+                should("leaving while the icon is drawn for a picked document deletes that document") {
+                    val uri = mockk<Uri>()
+                    val viewModel = buildViewModel(appInfo)
+                    appIcon.gate = CompletableDeferred()
+                    viewModel.onDocumentPicked(DocumentPick.Created(uri))
+                    viewModel.clearForTest()
+                    exporter.calls shouldBe listOf(Call.DeleteCreatedDocument(uri))
+                    exporter.deletedDocuments shouldBe listOf(uri)
+                }
+
                 should("onDocumentPicked holds WriteFailed for a result without a URI") {
                     val viewModel = buildViewModel(appInfo)
                     viewModel.onDocumentPicked(DocumentPick.MissingUri)
