@@ -38,6 +38,7 @@ import de.lemke.geticon.App
 import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
+import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -392,6 +393,37 @@ class DefaultIconRendererTest {
     }
 
     @Test
+    @Config(qualifiers = "xxxhdpi")
+    fun `mixes the pixels of a bitmap at a small size`() {
+        val icon = app { AdaptiveIconDrawable(ColorDrawable(Color.RED), stripes(432)) }
+        for (size in listOf(36, 72, 144)) {
+            val bitmap = renderer.render(icon, plain(size = size)).bitmap
+            withClue("size $size") {
+                bitmap.width shouldBe size
+                bitmap.height shouldBe size
+                (4..11).forEach { Color.red(bitmap.getPixel(it, size / 2)) shouldBeInRange 126..129 }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "xxxhdpi")
+    fun `keeps every pixel of a bitmap at its own size`() {
+        val layered = renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), stripes(432)) }, plain(size = 288)).bitmap
+        val flat = renderer.render(app { stripes(192) }, plain(size = 192)).bitmap
+        for (bitmap in listOf(layered, flat)) {
+            (4..7).map { bitmap.getPixel(it, 96) } shouldBe listOf(Color.BLACK, Color.WHITE, Color.WHITE, Color.BLACK)
+        }
+    }
+
+    @Test
+    fun `mixes the pixels of an icon without layers at a small size`() {
+        val bitmap = renderer.render(app { stripes(192) }, plain(size = 48)).bitmap
+        bitmap.width shouldBe 48
+        (4..11).forEach { Color.red(bitmap.getPixel(it, 24)) shouldBeInRange 126..129 }
+    }
+
+    @Test
     fun `an icon is sharp up to the visible part of its bitmap`() {
         foregroundSharpUpTo(bitmap(432)) shouldBe 288
         foregroundSharpUpTo(bitmap(324)) shouldBe 216
@@ -447,6 +479,12 @@ class DefaultIconRendererTest {
     private val resources get() = ApplicationProvider.getApplicationContext<App>().resources
 
     private fun bitmap(side: Int) = BitmapDrawable(resources, createBitmap(side, side).apply { eraseColor(Color.BLUE) })
+
+    /** Columns in the order black, white, white, black. */
+    private fun stripes(side: Int): BitmapDrawable {
+        val pixels = IntArray(side * side) { if (it % side % 4 in 1..2) Color.WHITE else Color.BLACK }
+        return BitmapDrawable(resources, createBitmap(side, side).apply { setPixels(pixels, 0, side, 0, 0, side, side) })
+    }
 
     private fun foregroundSharpUpTo(foreground: Drawable): Int? =
         load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), foreground) }).sharpUpTo(plain())

@@ -19,6 +19,7 @@ package de.lemke.geticon.data
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.scale
 import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import kotlinx.coroutines.CoroutineDispatcher
@@ -54,12 +55,28 @@ internal class DefaultAppIcon(
 
     override suspend fun preview(style: IconStyle): Bitmap = render(style.copy(size = previewSize))
 
-    override suspend fun render(style: IconStyle): Bitmap = withContext(dispatcher) { mutex.withLock { artwork.draw(style) } }
+    override suspend fun render(style: IconStyle): Bitmap = withContext(dispatcher) { mutex.withLock { drawSmoothly(style) } }
+
+    /** Draws a small size larger and halves it: one large step down skips pixels of the bitmaps, which leaves hard edges. */
+    private fun drawSmoothly(style: IconStyle): Bitmap {
+        var size = style.size
+        val detailedSize = artwork.detailedSize(style)
+        while (size < detailedSize) size *= 2
+        var bitmap = artwork.draw(style.copy(size = size))
+        while (bitmap.width > style.size) bitmap = bitmap.scale(bitmap.width / 2, bitmap.height / 2)
+        return bitmap
+    }
 }
+
+/** The visible side of a layered icon on a screen with the highest density. */
+private const val FULL_DETAIL_SIZE = 288
 
 /** The pictures an app icon consists of. [sharpUpTo] never touches a drawable, so it is safe while [draw] runs. */
 internal sealed interface IconArtwork {
     val kind: IconKind
+
+    /** From this size on, a drawing in [style] in one step loses no visible detail. */
+    fun detailedSize(style: IconStyle): Int = FULL_DETAIL_SIZE
 
     fun sharpUpTo(style: IconStyle): Int?
 
@@ -75,6 +92,8 @@ internal class FlatArtwork(
     private val trayIconSharpUpTo = trayIcon?.sharpUpTo()
 
     override val kind = if (trayIcon == null) IconKind.LEGACY else IconKind.MASKABLE
+
+    override fun detailedSize(style: IconStyle): Int = minOf(FULL_DETAIL_SIZE, sharpUpTo(style) ?: FULL_DETAIL_SIZE)
 
     override fun sharpUpTo(style: IconStyle): Int? = if (style.maskEnabled && trayIcon != null) trayIconSharpUpTo else sharpUpTo
 
