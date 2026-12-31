@@ -120,7 +120,10 @@ internal class DrawnIconRenderer : IconRenderer {
 
     override fun label(applicationInfo: ApplicationInfo): String = "Example App"
 
-    override suspend fun load(applicationInfo: ApplicationInfo): AppIcon {
+    override suspend fun load(
+        applicationInfo: ApplicationInfo,
+        withHomeScreen: Boolean,
+    ): AppIcon {
         val original = AdaptiveIconDrawable(Color.RED.toDrawable(), ring(ground = Color.TRANSPARENT, mark = Color.WHITE))
         val homeScreen = AdaptiveIconDrawable(Color.WHITE.toDrawable(), ring(ground = Color.TRANSPARENT, mark = Color.BLUE))
         val themedLayer = ring(ground = Color.BLACK, mark = Color.TRANSPARENT)

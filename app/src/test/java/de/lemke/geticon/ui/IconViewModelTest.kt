@@ -164,6 +164,7 @@ class IconViewModelTest : ShouldSpec(
                 val viewModel = buildViewModel(appInfo)
                 viewModel.state.value.style shouldBe defaultStyle
                 renderer.loaded shouldBe listOf(appInfo)
+                renderer.loadedWithHomeScreen shouldBe listOf(true)
                 appIcon.previews shouldBe listOf(previewStyle)
                 appIcon.renders shouldBe emptyList()
             }

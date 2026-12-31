@@ -145,7 +145,7 @@ class ExportIconsUseCase @Inject constructor(
         val applicationInfo = packageLookup.applicationInfo(packageName) ?: return null
         return GenerateIconUseCase(
             applicationInfo,
-            renderer.load(applicationInfo),
+            renderer.load(applicationInfo, withHomeScreen = false),
             IconSource.ORIGINAL,
             style,
         ).takeUnless { it.isPlaceholder }

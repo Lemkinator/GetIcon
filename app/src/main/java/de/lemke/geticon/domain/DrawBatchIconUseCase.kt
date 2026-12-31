@@ -54,7 +54,7 @@ class DrawBatchIconUseCase @Inject constructor(
         style: IconStyle,
     ): BatchIcon? {
         val applicationInfo = packageLookup.applicationInfo(packageName) ?: return null
-        val icon = renderer.load(applicationInfo)
+        val icon = renderer.load(applicationInfo, withHomeScreen = false)
         val looks = if (style.colorEnabled) icon.looks(IconSource.ORIGINAL, style) else listOf(IconLook.AUTOMATIC)
         return BatchIcon(icon.render(IconSource.ORIGINAL, style), looks)
     }

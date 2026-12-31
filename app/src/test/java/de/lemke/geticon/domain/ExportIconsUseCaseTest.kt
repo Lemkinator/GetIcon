@@ -97,6 +97,13 @@ class ExportIconsUseCaseTest {
         }
 
     @Test
+    fun `loads no home screen icon`() =
+        runTest {
+            export()
+            renderer.loadedWithHomeScreen shouldBe listOf(false, false)
+        }
+
+    @Test
     fun `draws only the named app in another look`() =
         runTest {
             export(request.copy(looks = mapOf("com.b" to IconLook.BRIGHTNESS)))

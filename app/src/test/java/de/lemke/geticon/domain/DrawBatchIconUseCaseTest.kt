@@ -39,18 +39,21 @@ class DrawBatchIconUseCaseTest : ShouldSpec(
         val bothLooks = listOf(IconLook.AUTOMATIC, IconLook.BRIGHTNESS)
         val style = IconStyle(size = 96, IconShape.CIRCLE, colorEnabled = true, foregroundColor = -1, backgroundColor = 0xFF0381FE.toInt())
         lateinit var icon: FakeAppIcon
+        lateinit var renderer: FakeIconRenderer
         lateinit var drawIcon: DrawBatchIconUseCase
 
         beforeEach {
             icon = FakeAppIcon(picture).apply { looks = bothLooks }
             val lookup = FakePackageLookup(ApplicationInfo().apply { packageName = "com.a" })
-            drawIcon = DrawBatchIconUseCase(lookup, FakeIconRenderer(icon), UnconfinedTestDispatcher())
+            renderer = FakeIconRenderer(icon)
+            drawIcon = DrawBatchIconUseCase(lookup, renderer, UnconfinedTestDispatcher())
         }
 
         should("draw the original icon in the style and name its looks") {
             drawIcon("com.a", style) shouldBe BatchIcon(picture, bothLooks)
             icon.renders shouldBe listOf(style)
             icon.renderSources shouldBe listOf(IconSource.ORIGINAL)
+            renderer.loadedWithHomeScreen shouldBe listOf(false)
         }
 
         should("name only the automatic look without colors") {
