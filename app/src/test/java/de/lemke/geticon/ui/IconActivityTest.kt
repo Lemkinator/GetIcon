@@ -965,6 +965,14 @@ class IconActivityTest {
     fun picture_onVeryLowScreen() = assertPictureSide(144)
 
     @Test
+    @Config(qualifiers = "w320dp-h240dp-land")
+    fun picture_fitsTheColumnOfANarrowLandscapeWindow() = assertPictureSide(140)
+
+    @Test
+    @Config(qualifiers = "w160dp-h400dp")
+    fun picture_fitsTheColumnOfANarrowPortraitWindow() = assertPictureSide(140)
+
+    @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun picture_onSmallScreenInLandscape() = assertPictureSide(212)
 
