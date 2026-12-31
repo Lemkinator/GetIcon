@@ -58,6 +58,10 @@
         <item quantity="other">%1$d Icons</item>
     </plurals>
     <string name="next_style">Nächster Stil</string>
+    <string name="select_apps">Apps auswählen</string>
+    <string name="select">Auswählen</string>
+    <string name="selected">Ausgewählt</string>
+    <string name="not_selected">Nicht ausgewählt</string>
     <string name="save_icons">Icons speichern</string>
     <string name="saving_icons">Icons werden gespeichert…</string>
     <plurals name="icons_saved">

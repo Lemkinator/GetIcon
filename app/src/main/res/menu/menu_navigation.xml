@@ -26,6 +26,12 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/select_apps_dest"
+        android:icon="@drawable/ic_oui_checkbox_checked_outline"
+        android:title="@string/select_apps"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/extract_icon_from_apk_dest"
         android:icon="@drawable/ic_oui_apk"
         android:title="@string/extract_icon_from_apk"

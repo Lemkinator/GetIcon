@@ -788,10 +788,10 @@ class MainActivityTest {
     }
 
     @Test
-    fun phone_threeDotMenu_hasFourEntriesInOrder() {
+    fun phone_threeDotMenu_hasItsEntriesInOrder() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                menuTitles(activity) shouldBe listOf("Extract icon from APK", "About GetIcon", "About me", "Settings")
+                menuTitles(activity) shouldBe listOf("Select apps", "Extract icon from APK", "About GetIcon", "About me", "Settings")
             }
         }
     }
@@ -801,7 +801,8 @@ class MainActivityTest {
     fun phone_threeDotMenu_hasGermanTitles() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                menuTitles(activity) shouldBe listOf("Icon aus APK extrahieren", "Über GetIcon", "Über mich", "Einstellungen")
+                menuTitles(activity) shouldBe
+                    listOf("Apps auswählen", "Icon aus APK extrahieren", "Über GetIcon", "Über mich", "Einstellungen")
             }
         }
     }
@@ -839,8 +840,12 @@ class MainActivityTest {
                 activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isOpen shouldBe false
                 val settingsRow = activity.findViewById<View>(R.id.commonutils_settings_dest)
                 val otherRows =
-                    listOf(R.id.extract_icon_from_apk_dest, R.id.commonutils_about_dest, R.id.commonutils_about_me_dest)
-                        .map { activity.findViewById<View>(it) }
+                    listOf(
+                        R.id.select_apps_dest,
+                        R.id.extract_icon_from_apk_dest,
+                        R.id.commonutils_about_dest,
+                        R.id.commonutils_about_me_dest,
+                    ).map { activity.findViewById<View>(it) }
                 otherRows.forEach { it.topInWindow() shouldBeGreaterThan settingsRow.topInWindow() }
             }
         }

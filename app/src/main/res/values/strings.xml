@@ -64,6 +64,10 @@
         <item quantity="other">%1$d icons</item>
     </plurals>
     <string name="next_style">Next style</string>
+    <string name="select_apps">Select apps</string>
+    <string name="select">Select</string>
+    <string name="selected">Selected</string>
+    <string name="not_selected">Not selected</string>
     <string name="save_icons">Save icons</string>
     <string name="saving_icons">Saving icons…</string>
     <plurals name="icons_saved">

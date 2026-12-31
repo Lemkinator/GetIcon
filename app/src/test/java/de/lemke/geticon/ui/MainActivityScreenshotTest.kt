@@ -68,6 +68,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.fakes.RoboMenuItem
 import androidx.appcompat.R as appcompatR
 import dev.oneuiproject.oneui.R as ouiR
 
@@ -132,6 +133,13 @@ class MainActivityScreenshotTest {
     @Config(qualifiers = "+night")
     fun mainActivity_searchEmpty_dark() = capture("main_search_empty_dark") { search("no such app") }
 
+    @Test
+    fun mainActivity_selection() = capture("main_selection") { selectTwoApps() }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun mainActivity_selection_dark() = capture("main_selection_dark") { selectTwoApps() }
+
     private fun capture(
         name: String,
         prepare: ActivityScenario<MainActivity>.() -> Unit = {},
@@ -152,6 +160,17 @@ class MainActivityScreenshotTest {
             activity.findViewById<ViewGroup>(R.id.noEntryView).pinLottieAnimations()
         }
         idleMainLooper()
+    }
+
+    private fun ActivityScenario<MainActivity>.selectTwoApps() {
+        onActivity { it.onNavigationItemSelected(RoboMenuItem(R.id.select_apps_dest)) }
+        idleMainLooper()
+        repeat(2) { position ->
+            onActivity { it.findViewById<ViewGroup>(R.id.appPicker).getChildAt(position).performClick() }
+            idleMainLooper()
+        }
+        // The check marks fade in on the render thread, which stands still here.
+        onActivity { it.window.decorView.jumpDrawablesToCurrentState() }
     }
 
     private data class FakeApp(val label: String, val packageName: String, val bgColor: Int, val iconRes: Int)
