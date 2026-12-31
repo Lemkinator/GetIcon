@@ -41,6 +41,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -1426,6 +1427,26 @@ class IconActivityTest {
             controller.destroy()
         }
     }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscape_panelShareFollowsTheWindowWidth() {
+        val controller = Robolectric.buildActivity(IconActivity::class.java, appInfoIntent()).setup()
+        try {
+            val activity = controller.get()
+            activity.panelWeight() shouldBe 1.2f
+            listOf(1280 to 1.6f, 560 to 1f).forEach { (widthDp, weight) ->
+                val window = Configuration(activity.resources.configuration).apply { screenWidthDp = widthDp }
+                controller.configurationChange(window)
+                controller.get() shouldBeSameInstanceAs activity
+                activity.panelWeight() shouldBe weight
+            }
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    private fun IconActivity.panelWeight(): Float = (findViewById<View>(R.id.sidePanel).layoutParams as LinearLayout.LayoutParams).weight
 
     private fun IconActivity.pictureLayoutSideDp(): Int =
         (findViewById<View>(R.id.icon).layoutParams.width / resources.displayMetrics.density).roundToInt()
