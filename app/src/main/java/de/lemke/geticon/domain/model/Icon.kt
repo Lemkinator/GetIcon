@@ -58,4 +58,7 @@ data class IconStyle(
     val foregroundColor: Int,
     val backgroundColor: Int,
     val look: IconLook = IconLook.AUTOMATIC,
-)
+) {
+    /** This style in a shape that this phone offers: a shape outside of [shapes] becomes the shape of the phone. */
+    fun offeredIn(shapes: List<IconShape>): IconStyle = if (shape in shapes) this else copy(shape = IconShape.PHONE)
+}

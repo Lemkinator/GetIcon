@@ -25,6 +25,7 @@ import de.lemke.geticon.domain.model.IconStyle
 data class GeneratedIcon(
     val bitmap: Bitmap,
     val fileName: String,
+    val isPlaceholder: Boolean,
 )
 
 object GenerateIconUseCase {
@@ -34,7 +35,7 @@ object GenerateIconUseCase {
         icon: AppIcon,
         source: IconSource,
         style: IconStyle,
-    ): GeneratedIcon = GeneratedIcon(icon.render(source, style), fileName(applicationInfo.packageName, source, style))
+    ): GeneratedIcon = GeneratedIcon(icon.render(source, style), fileName(applicationInfo.packageName, source, style), icon.isPlaceholder)
 
     private fun fileName(
         packageName: String,

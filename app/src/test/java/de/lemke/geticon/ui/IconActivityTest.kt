@@ -74,6 +74,7 @@ import de.lemke.commonutils.cacheFileOf
 import de.lemke.commonutils.cacheWriteUriPattern
 import de.lemke.commonutils.data.SaveLocation
 import de.lemke.commonutils.data.SettingsRepository
+import de.lemke.commonutils.di.DefaultDispatcher
 import de.lemke.commonutils.di.IoDispatcher
 import de.lemke.commonutils.hasPngSignature
 import de.lemke.commonutils.idleMainLooper
@@ -151,6 +152,11 @@ class IconActivityTest {
     @IoDispatcher
     @JvmField
     val ioDispatcher: CoroutineDispatcher = pausableIoDispatcher
+
+    @BindValue
+    @DefaultDispatcher
+    @JvmField
+    val defaultDispatcher: CoroutineDispatcher = Dispatchers.Main
 
     @Inject
     lateinit var settings: SettingsRepository

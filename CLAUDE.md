@@ -92,14 +92,18 @@ Layered architecture (data/domain/ui) with ViewModels per activity:
   themed layer, else a plain one-color foreground, else contrast to the ground, else brightness. `IconLooks` picks the other
   marks worth a choice (row "Style"); `ApkImporter`: creates the cache
   file, opens the picked document, parses the copied APK and checks for or deletes a cached APK; `PackageLookup`:
-  lists the installed launcher apps and looks a package up by name
+  lists the installed launcher apps and looks a package up by name; `IconArchives`: writes several icons into one zip file
 - **`domain/`** — thin use cases: `GenerateIconUseCase`, `ProcessApkUseCase`, `GetInstalledAppsUseCase`,
-  `GetApplicationInfoUseCase`. `domain/model/` holds
+  `GetApplicationInfoUseCase`, `DrawBatchIconUseCase`. `ExportIconsUseCase` exports the icons of several apps, one export at a
+  time in the process. `UserSettings.unfinishedExport` names its document while it runs, so the next start deletes the
+  document of an export whose process died. `domain/model/` holds
   the value types the data layer shares (`IconStyle` with `IconShape` and `IconLook`, `IconSource`).
-- **`ui/`** — two activities + two ViewModels: `MainActivity` / `MainViewModel`
-  (app picker + APK import), `IconActivity` / `IconViewModel` (icon preview + export). Both layouts of the icon page include
+- **`ui/`** — three activities: `MainActivity` / `MainViewModel`
+  (app picker + APK import) with `AppSelectionBinder` / `AppSelectionViewModel` (selection of several apps),
+  `BatchPreviewActivity` / `BatchPreviewViewModel` (preview + export of the selected apps; it draws only the icons on the
+  screen, one at a time), `IconActivity` / `IconViewModel` (icon preview + export). Both layouts of the icon page include
   `view_icon_picture.xml` and `view_icon_panel.xml`; `IconPanelBinder` shows an `IconPanelState` in the panel and reports to an
-  `IconPanelListener`. `ui/widget/` holds the views of the panel (`PictureChoiceRow`, `SizeSeekBar`, `PanelCard`). `SizeScale` maps the
+  `IconPanelListener`, on the preview page too. `StyleRowBinder` adds the row "Style", which only the icon page has. `ui/widget/` holds the views of the panel (`PictureChoiceRow`, `SizeSeekBar`, `PanelCard`). `SizeScale` maps the
   slider positions to sizes. `ui/widget/AppPickerStrategy`
   is named as text in `activity_main.xml` (`app:strategy`).
 - **`App.kt`** — `@HiltAndroidApp` entry point; injects `settings: SettingsRepository`
@@ -116,13 +120,13 @@ Layered architecture (data/domain/ui) with ViewModels per activity:
 DI is Hilt throughout. Async via coroutines (`viewModelScope.launch`, `suspend`).
 ViewBinding enabled. ViewModels expose state only: activities collect each `StateFlow` via
 `collectState`. A one-off result (toast, finish, launch) is a sealed state such as `BitmapExport`,
-`IconExit`, `AppLookup` or `ApkImport`. The activity acts on it and reports it through `on…Handled()`.
+`IconExit`, `AppLookup`, `ApkImport` or `IconsExport`. The activity acts on it and reports it through `on…Handled()`.
 `ArchitectureTest` runs the common-utils `assertArchitecture`, which bans `Channel`/`SharedFlow` in ViewModel files.
 
 **Multi-activity (not single-activity).** OneUI (sesl-androidx) is activity-oriented;
 single-activity + Navigation Component was tried and reverted (buggy menu, leaky
 fragment transitions needing reflection, OneUI screens authored as activities).
-`MainActivity` (app picker) and `IconActivity` (preview/export) are separate
+`MainActivity` (app picker), `IconActivity` and `BatchPreviewActivity` (preview/export of one or several icons) are separate
 activities; navigation between them uses the platform default activity transitions
 (`singleLaunchActivity`).
 

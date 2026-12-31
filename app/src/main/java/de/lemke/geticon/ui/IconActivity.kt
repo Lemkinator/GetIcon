@@ -47,7 +47,6 @@ import de.lemke.commonutils.ui.utils.singleLaunchMenuItem
 import de.lemke.commonutils.ui.utils.toast
 import de.lemke.geticon.R
 import de.lemke.geticon.databinding.ActivityIconBinding
-import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconSource
 import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
@@ -67,6 +66,7 @@ class IconActivity : AbsFloatingScrollActivity() {
     private val picture get() = binding.pictureGroup
     private val viewModel: IconViewModel by viewModels()
     private lateinit var panel: IconPanelBinder
+    private lateinit var styleRow: StyleRowBinder
     private lateinit var pictureGlide: PictureGlide
     private var navigationBarInset = 0
     private var suggestViewSet = false
@@ -77,8 +77,6 @@ class IconActivity : AbsFloatingScrollActivity() {
     private val panelListener =
         object : IconPanelListener {
             override fun onShapeSelected(shape: IconShape) = viewModel.onShapeSelected(shape)
-
-            override fun onLookSelected(look: IconLook) = viewModel.onLookSelected(look)
 
             override fun onColorChanged(enabled: Boolean) = viewModel.onColorChanged(enabled)
 
@@ -183,6 +181,7 @@ class IconActivity : AbsFloatingScrollActivity() {
         picture.sourceOriginal.setOnClickListener { viewModel.onSourceSelected(IconSource.ORIGINAL) }
         picture.sourceHomeScreen.setOnClickListener { viewModel.onSourceSelected(IconSource.HOME_SCREEN) }
         panel = IconPanelBinder(binding.panel, panelListener)
+        styleRow = StyleRowBinder(binding.panel.styleRow, viewModel::onLookSelected, panelListener::onRowsChanged)
         pictureGlide = PictureGlide(picture.root)
         picture.icon.setOnLongClickListener { copyIcon() }
         binding.sidePanel?.isNestedScrollingEnabled = false
@@ -217,7 +216,8 @@ class IconActivity : AbsFloatingScrollActivity() {
         updatePictureSide(state.showsSourceSwitch)
         picture.sourceSwitch.isVisible = state.showsSourceSwitch
         picture.sourceSwitch.check(if (state.source == IconSource.ORIGINAL) R.id.sourceOriginal else R.id.sourceHomeScreen)
-        panel.render(IconPanelState(state.shapes, state.style, state.styles, isEnabled = !state.isPlaceholder))
+        panel.render(IconPanelState(state.shapes, state.style, isEnabled = !state.isPlaceholder))
+        styleRow.render(state.styles, state.style.look, isColored = state.style.colorEnabled && !state.isPlaceholder)
         if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true

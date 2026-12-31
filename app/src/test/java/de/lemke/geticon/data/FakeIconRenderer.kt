@@ -38,14 +38,19 @@ internal class FakeIconRenderer(
     var onLoad: () -> Unit = {}
     val labeled = mutableListOf<ApplicationInfo>()
     val loaded = mutableListOf<ApplicationInfo>()
+    val loadedWithHomeScreen = mutableListOf<Boolean>()
 
     override fun label(applicationInfo: ApplicationInfo): String {
         labeled += applicationInfo
         return label
     }
 
-    override suspend fun load(applicationInfo: ApplicationInfo): AppIcon {
+    override suspend fun load(
+        applicationInfo: ApplicationInfo,
+        withHomeScreen: Boolean,
+    ): AppIcon {
         loaded += applicationInfo
+        loadedWithHomeScreen += withHomeScreen
         onLoad()
         gate?.await()
         failure?.let { throw it }

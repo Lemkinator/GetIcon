@@ -58,4 +58,24 @@
     <string name="search_apps">Search Apps</string>
     <string name="error_app_not_found">App not found</string>
     <string name="error_no_valid_file_selected">No valid file selected</string>
+    <string name="preview">Preview</string>
+    <plurals name="icon_count">
+        <item quantity="one">%1$d icon</item>
+        <item quantity="other">%1$d icons</item>
+    </plurals>
+    <string name="next_style">Next style</string>
+    <string name="select_apps">Select apps</string>
+    <string name="select">Select</string>
+    <string name="selected">Selected</string>
+    <string name="not_selected">Not selected</string>
+    <string name="save_icons">Save icons</string>
+    <string name="saving_icons">Saving icons…</string>
+    <plurals name="icons_saved">
+        <item quantity="one">%1$d icon saved</item>
+        <item quantity="other">%1$d icons saved</item>
+    </plurals>
+    <plurals name="icons_saved_some_failed">
+        <item quantity="one">%1$d icon saved, %2$d failed</item>
+        <item quantity="other">%1$d icons saved, %2$d failed</item>
+    </plurals>
 </resources>

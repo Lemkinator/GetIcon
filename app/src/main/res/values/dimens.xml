@@ -21,4 +21,8 @@
     <dimen name="picture_choice_size">52dp</dimen>
     <dimen name="size_dot_radius">2dp</dimen>
     <dimen name="index_tip_top_margin">40dp</dimen>
+    <dimen name="batch_cell_min_width">84dp</dimen>
+    <dimen name="batch_icon_size">62dp</dimen>
+    <dimen name="style_dot_size">5dp</dimen>
+    <dimen name="style_dot_gap">4dp</dimen>
 </resources>

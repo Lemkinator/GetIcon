@@ -27,7 +27,9 @@ import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_FOREGROUND_COLOR
 import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
@@ -175,10 +177,33 @@ class UserSettingsTest {
     }
 
     @Test
+    fun `iconStyle of a fresh store holds the defaults`() {
+        settings.iconStyle shouldBe IconStyle(512, IconShape.PHONE, false, -1, 0xFF0381FE.toInt(), IconLook.AUTOMATIC)
+    }
+
+    @Test
+    fun `iconStyle holds the stored values`() {
+        settings.iconSize = 256
+        settings.iconShape = IconShape.CIRCLE
+        settings.colorEnabled = true
+        settings.recentForegroundColors = listOf(0xFFFF0000.toInt(), -1)
+        settings.recentBackgroundColors = listOf(0xFF000000.toInt(), -1)
+        reload().iconStyle shouldBe IconStyle(256, IconShape.CIRCLE, true, 0xFFFF0000.toInt(), 0xFF000000.toInt())
+    }
+
+    @Test
     fun `delegated keys are pinned`() {
         assertDelegatedKeys(
             UserSettings::class.java,
-            setOf("iconSize", "iconShape", "maskEnabled", "colorEnabled", "recentForegroundColors", "recentBackgroundColors"),
+            setOf(
+                "iconSize",
+                "iconShape",
+                "maskEnabled",
+                "colorEnabled",
+                "recentForegroundColors",
+                "recentBackgroundColors",
+                "unfinishedExport",
+            ),
         )
     }
 }

@@ -41,8 +41,14 @@ interface IconRenderer {
     /** Loads the label of [applicationInfo], falling back to its package name. */
     fun label(applicationInfo: ApplicationInfo): String
 
-    /** Loads the icon of [applicationInfo], falling back to a generic file picture. */
-    suspend fun load(applicationInfo: ApplicationInfo): AppIcon
+    /**
+     * Loads the icon of [applicationInfo], falling back to a generic file picture. Without [withHomeScreen] it offers only the
+     * original and saves the time to load and compare the icon of the home screen.
+     */
+    suspend fun load(
+        applicationInfo: ApplicationInfo,
+        withHomeScreen: Boolean = true,
+    ): AppIcon
 }
 
 class DefaultIconRenderer @Inject constructor(
@@ -55,14 +61,22 @@ class DefaultIconRenderer @Inject constructor(
 
     override fun label(applicationInfo: ApplicationInfo): String = applicationInfo.loadLabel(context.packageManager).toString()
 
-    override suspend fun load(applicationInfo: ApplicationInfo): AppIcon =
+    override suspend fun load(
+        applicationInfo: ApplicationInfo,
+        withHomeScreen: Boolean,
+    ): AppIcon =
         withContext(dispatcher) {
             val density = context.resources.displayMetrics.density
             val previewSize = (MAX_PREVIEW_DP * density).roundToInt().coerceAtMost(MAX_PREVIEW_PX)
             val original = originalIconLoader.load(applicationInfo)
             val icon = original ?: loadPhoneIcon(applicationInfo, density)
             val artwork = artworkOf(icon ?: placeholder(density))
-            val homeScreen = if (original == null) null else homeScreenArtwork(applicationInfo, density)?.takeIf { it.differsFrom(artwork) }
+            val homeScreen =
+                if (withHomeScreen && original != null) {
+                    homeScreenArtwork(applicationInfo, density)?.takeIf { it.differsFrom(artwork) }
+                } else {
+                    null
+                }
             val artworks = if (homeScreen == null) mapOf(ORIGINAL to artwork) else mapOf(ORIGINAL to artwork, HOME_SCREEN to homeScreen)
             DefaultAppIcon(artworks, previewSize, isPlaceholder = icon == null, dispatcher)
         }

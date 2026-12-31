@@ -49,10 +49,14 @@ import de.lemke.geticon.domain.model.IconSource.ORIGINAL
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
 import io.kotest.matchers.ints.shouldBeInRange
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import io.kotest.matchers.types.shouldNotBeInstanceOf
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -65,6 +69,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.oneuiproject.oneui.R as ouiR
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = App::class, sdk = [36])
@@ -180,6 +185,41 @@ class DefaultIconRendererTest {
         }
         icon.sharpUpTo(HOME_SCREEN, plain()) shouldBe null
     }
+
+    @Test
+    fun `exports the same file without the home screen icon`() {
+        var phoneIcons = 0
+        val layered =
+            installedApp {
+                phoneIcons++
+                AdaptiveIconDrawable(ColorDrawable(Color.RED), null)
+            }
+        val flat =
+            object : ApplicationInfo(layered) {
+                override fun loadIcon(pm: PackageManager): Drawable = layered.loadIcon(pm)
+            }.apply {
+                packageName = "com.example.icon"
+                icon = ouiR.drawable.ic_oui_file_type_image
+            }
+        OriginalIconLoader(ApplicationProvider.getApplicationContext()).run {
+            load(layered)?.drawable.shouldBeInstanceOf<AdaptiveIconDrawable>()
+            load(flat)?.drawable.shouldNotBeNull().shouldNotBeInstanceOf<AdaptiveIconDrawable>()
+        }
+        for (applicationInfo in listOf(layered, flat)) {
+            val both = load(applicationInfo)
+            both.sources shouldBe listOf(ORIGINAL, HOME_SCREEN)
+            phoneIcons = 0
+            val original = runBlocking { renderer.load(applicationInfo, withHomeScreen = false) }
+            original.sources shouldBe listOf(ORIGINAL)
+            phoneIcons shouldBe 0
+            for (style in listOf(plain(size = 1024), tinted().copy(size = 1024))) {
+                withClue("${applicationInfo.packageName} $style") { original.png(style).contentEquals(both.png(style)) shouldBe true }
+            }
+        }
+    }
+
+    private fun AppIcon.png(style: IconStyle): ByteArray =
+        ByteArrayOutputStream().also { runBlocking { render(ORIGINAL, style) }.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 
     @Test
     fun `an icon on a white or a black ground differs from the same icon on none`() {

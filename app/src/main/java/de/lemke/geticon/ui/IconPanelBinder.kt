@@ -16,14 +16,10 @@
 
 package de.lemke.geticon.ui
 
-import android.animation.ValueAnimator
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.PathShape
-import android.view.View
 import androidx.appcompat.content.res.AppCompatResources
-import androidx.core.graphics.drawable.toDrawable
-import androidx.core.view.isVisible
 import de.lemke.commonutils.ui.utils.onSingleLaunchClick
 import de.lemke.geticon.R
 import de.lemke.geticon.data.OUTLINE_SIDE
@@ -31,7 +27,6 @@ import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.data.outline
 import de.lemke.geticon.databinding.ViewIconPanelBinding
-import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import de.lemke.geticon.ui.widget.PictureChoice
@@ -41,7 +36,6 @@ import java.util.Locale
 data class IconPanelState(
     val shapes: List<IconShape>,
     val style: IconStyle,
-    val styles: List<StyleChoice>,
     val isEnabled: Boolean,
 )
 
@@ -50,8 +44,6 @@ interface IconPanelListener {
     fun onShapeSelected(shape: IconShape)
 
     fun onColorChanged(enabled: Boolean)
-
-    fun onLookSelected(look: IconLook)
 
     fun onSizeChanged(size: Int)
 
@@ -73,7 +65,6 @@ internal class IconPanelBinder(
 ) {
     private val context = panel.root.context
     private var shapes: List<IconShape> = emptyList()
-    private var styles: List<StyleChoice> = emptyList()
     private var isRendering = false
 
     private val IconShape.nameId: Int
@@ -88,7 +79,6 @@ internal class IconPanelBinder(
 
     init {
         panel.shapeRow.onSelected = { listener.onShapeSelected(shapes[it]) }
-        panel.styleRow.onSelected = { listener.onLookSelected(styles[it].look) }
         panel.colorSwitch.setOnCheckedChangeListener { _, isChecked -> if (!isRendering) listener.onColorChanged(isChecked) }
         panel.sizeEdittext.setOnEditorActionListener { _, _, _ ->
             submitSize()
@@ -110,9 +100,7 @@ internal class IconPanelBinder(
         if (panel.sizeSeekbar.size != style.size) panel.sizeSeekbar.size = style.size
         if (enteredSize() != style.size) panel.sizeEdittext.setText(style.size.formatted())
         isRendering = false
-        renderStyles(state)
-        showRow(panel.colorButtons, showsColors)
-        showRow(panel.styleRow, showsColors && state.styles.size > 1)
+        panel.colorButtons.showRow(showsColors, listener::onRowsChanged)
         panel.colorButtonBackground.setCompoundDrawablesRelative(context.colorCircle(style.backgroundColor), null, null, null)
         panel.colorButtonForeground.setCompoundDrawablesRelative(context.colorCircle(style.foregroundColor), null, null, null)
     }
@@ -125,39 +113,12 @@ internal class IconPanelBinder(
         panel.shapeRow.select(shapes.indexOf(state.style.shape))
     }
 
-    private fun renderStyles(state: IconPanelState) {
-        if (styles != state.styles) {
-            styles = state.styles
-            panel.styleRow.setChoices(
-                styles.mapIndexed { index, style ->
-                    val name = if (style.look == IconLook.AUTOMATIC) R.string.style_automatic_of else R.string.style_of
-                    PictureChoice(style.picture?.toDrawable(context.resources), context.getString(name, index + 1, styles.size))
-                },
-            )
-        }
-        panel.styleRow.select(styles.indexOfFirst { it.look == state.style.look }.coerceAtLeast(0))
-    }
-
     private fun shapePicture(shape: IconShape): Drawable =
         ShapeDrawable(PathShape(shape.outline(), OUTLINE_SIDE.toFloat(), OUTLINE_SIDE.toFloat())).apply {
             intrinsicWidth = OUTLINE_SIDE
             intrinsicHeight = OUTLINE_SIDE
             setTintList(AppCompatResources.getColorStateList(context, R.color.icon_shape_picture))
         }
-
-    private fun showRow(
-        row: View,
-        isShown: Boolean,
-    ) {
-        if (row.isVisible == isShown) return
-        row.isVisible = isShown
-        if (!panel.root.isLaidOut || !ValueAnimator.areAnimatorsEnabled()) return
-        listener.onRowsChanged()
-        if (isShown) {
-            row.alpha = 0f
-            row.animate().alpha(1f).setDuration(FADE_MS)
-        }
-    }
 
     private fun submitSize() {
         val field = panel.sizeEdittext
@@ -176,8 +137,4 @@ internal class IconPanelBinder(
             .toIntOrNull()
 
     private fun Int.formatted(): String = "%d".format(Locale.getDefault(), this)
-
-    private companion object {
-        const val FADE_MS = 200L
-    }
 }

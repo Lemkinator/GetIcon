@@ -25,6 +25,7 @@ import android.speech.RecognizerIntent
 import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.result.contract.ActivityResultContracts.GetContent
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.VisibleForTesting.Companion.PRIVATE
@@ -81,8 +82,12 @@ class MainActivity : AbsFloatingScrollActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private val viewModel: MainViewModel by viewModels()
+    private val selectionViewModel: AppSelectionViewModel by viewModels()
 
     private val pickApkActivityResultLauncher = registerForSingleLaunchResult(GetContent()) { viewModel.onApkPicked(it) }
+    private val previewLauncher =
+        registerForSingleLaunchResult(StartActivityForResult()) { if (it.resultCode == RESULT_OK) appSelection.end() }
+    private lateinit var appSelection: AppSelectionBinder
     private var appListDisplay = AppListDisplay.Pending
     private var submittedApps: List<AppInfoData>? = null
     private var holdsFullyDrawn = false
@@ -142,8 +147,10 @@ class MainActivity : AbsFloatingScrollActivity() {
         collectState(viewModel.apkImport, minActiveState = RESUMED) { if (it is ApkImport.Result) onApkImportResult(it) }
         collectState(viewModel.installedApps) { renderInstalledApps(it) }
         collectState(viewModel.appLookup, minActiveState = RESUMED) { if (it is AppLookup.Result) onAppLookupResult(it) }
+        collectState(selectionViewModel.isExportBroken, minActiveState = RESUMED) { if (it) onExportBroken() }
         savedInstanceState?.restoreSearchAndActionMode(onSearchMode = { startSearch() })
         showSearchPill()
+        appSelection.restore()
     }
 
     override fun getLayout(): ToolbarLayout = binding.drawerLayout
@@ -198,12 +205,13 @@ class MainActivity : AbsFloatingScrollActivity() {
             is InstalledApps.Loaded -> {
                 if (installedApps.apps === submittedApps) return
                 submittedApps = installedApps.apps
-                binding.appPicker.submitList(installedApps.apps)
+                selectionViewModel.onAppsLoaded(installedApps.apps.map { it.appInfo })
+                appSelection.submit(installedApps.apps)
             }
 
             InstalledApps.Loading, is InstalledApps.Failed -> {
                 submittedApps = null
-                binding.appPicker.submitList(emptyList())
+                appSelection.submit(emptyList())
             }
         }
         reportFullyDrawnWhenSettled()
@@ -213,6 +221,11 @@ class MainActivity : AbsFloatingScrollActivity() {
         if (failed.handled) return
         toast(commonutilsAndroidR.string.commonutils_error)
         viewModel.onInstalledAppsFailureHandled()
+    }
+
+    private fun onExportBroken() {
+        toast(commonutilsAndroidR.string.commonutils_error_creating_file)
+        selectionViewModel.onBrokenExportHandled()
     }
 
     private fun onApkImportResult(result: ApkImport.Result) {
@@ -239,6 +252,7 @@ class MainActivity : AbsFloatingScrollActivity() {
 
     private fun applyFilter(query: String = "") {
         binding.appPicker.setSearchFilter(query) {
+            appSelection.onShownAppsChanged()
             showEmptyState(it <= 0)
             if (it > 0 || query.isNotEmpty()) appListDisplay = AppListDisplay.Settled
             reportFullyDrawnWhenSettled()
@@ -274,6 +288,7 @@ class MainActivity : AbsFloatingScrollActivity() {
     internal fun onNavigationItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.extract_icon_from_apk_dest -> pickApkActivityResultLauncher.launch("application/vnd.android.package-archive")
+            R.id.select_apps_dest -> startSelection()
             R.id.commonutils_about_dest -> popOverOrStartActivity<CommonUtilsAboutActivity>()
             R.id.commonutils_about_me_dest -> popOverOrStartActivity<CommonUtilsAboutMeActivity>()
             R.id.commonutils_settings_dest -> popOverOrStartActivity<CommonUtilsSettingsActivity>()
@@ -283,14 +298,24 @@ class MainActivity : AbsFloatingScrollActivity() {
         return true
     }
 
+    private fun startSelection() {
+        if (hasDrawer) binding.drawerLayout.setDrawerOpen(false)
+        appSelection.start()
+    }
+
+    private fun openPreview(apps: List<BatchApp>) {
+        previewLauncher.launch(BatchPreviewActivity.intent(this, apps))
+    }
+
     private fun initAppPicker() {
         binding.appPicker.apply {
             appListOrder = ORDER_ASCENDING
             seslSetFillBottomEnabled(false)
             seslSetIndexTipEnabled(true, resources.getDimensionPixelSize(R.dimen.index_tip_top_margin))
             hideSoftInputOnScroll()
-            setOnItemClickEventListener { _, appInfo -> onAppPickerItemClick(appInfo) }
+            setOnItemClickEventListener { _, appInfo -> appSelection.toggle(appInfo) || onAppPickerItemClick(appInfo) }
         }
+        appSelection = AppSelectionBinder(binding.appPicker, binding.drawerLayout, selectionViewModel, ::openPreview)
     }
 
     private fun onAppPickerItemClick(appInfo: AppInfo): Boolean {

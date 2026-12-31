@@ -37,7 +37,8 @@ class GenerateIconUseCaseTest : ShouldSpec(
 
         should("return the rendered icon with its export file name") {
             val icon = FakeAppIcon(bitmap, preview = mockk())
-            generateIcon(app, icon, IconSource.ORIGINAL, style) shouldBe GeneratedIcon(bitmap, "com.example.app_mask")
+            generateIcon(app, icon, IconSource.ORIGINAL, style) shouldBe
+                GeneratedIcon(bitmap, "com.example.app_mask", isPlaceholder = false)
             icon.renders shouldBe listOf(style)
         }
 
@@ -62,6 +63,11 @@ class GenerateIconUseCaseTest : ShouldSpec(
             generateIcon(app, icon, IconSource.HOME_SCREEN, style.copy(colorEnabled = true)).fileName shouldBe
                 "com.example.app_mask_mono_home"
             icon.renderSources shouldBe listOf(IconSource.HOME_SCREEN, IconSource.HOME_SCREEN)
+        }
+
+        should("mark the picture of an icon that did not load") {
+            val icon = FakeAppIcon(bitmap).apply { isPlaceholder = true }
+            generateIcon(app, icon, IconSource.ORIGINAL, style).isPlaceholder shouldBe true
         }
 
         should("propagate a render failure") {

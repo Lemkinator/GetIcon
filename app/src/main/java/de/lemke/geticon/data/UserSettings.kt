@@ -22,6 +22,7 @@ import de.lemke.commonutils.data.delegates
 import de.lemke.commonutils.data.mapped
 import de.lemke.commonutils.data.sanitized
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconStyle
 
 /** GetIcon-specific settings, layered on top of common-utils [SettingsRepository]. */
 class UserSettings(
@@ -38,6 +39,13 @@ class UserSettings(
     var colorEnabled: Boolean by preferences.delegates.boolean(false)
     var recentForegroundColors: List<Int> by preferences.delegates.recentColors(DEFAULT_FOREGROUND_COLOR)
     var recentBackgroundColors: List<Int> by preferences.delegates.recentColors(DEFAULT_BACKGROUND_COLOR)
+
+    /** The address of the document that an export of several icons writes to, or empty while none runs. */
+    var unfinishedExport: String by preferences.delegates.string()
+
+    /** The last used style, with the automatic look. */
+    val iconStyle: IconStyle
+        get() = IconStyle(iconSize, iconShape, colorEnabled, recentForegroundColors.first(), recentBackgroundColors.first())
 
     companion object {
         const val DEFAULT_FOREGROUND_COLOR = -1
