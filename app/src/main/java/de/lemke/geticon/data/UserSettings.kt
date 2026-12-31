@@ -40,6 +40,9 @@ class UserSettings(
     var recentForegroundColors: List<Int> by preferences.delegates.recentColors(DEFAULT_FOREGROUND_COLOR)
     var recentBackgroundColors: List<Int> by preferences.delegates.recentColors(DEFAULT_BACKGROUND_COLOR)
 
+    /** The address of the document that an export of several icons writes to, or empty while none runs. */
+    var unfinishedExport: String by preferences.delegates.string()
+
     /** The last used style, with the automatic look. */
     val iconStyle: IconStyle
         get() = IconStyle(iconSize, iconShape, colorEnabled, recentForegroundColors.first(), recentBackgroundColors.first())

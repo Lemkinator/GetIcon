@@ -195,7 +195,15 @@ class UserSettingsTest {
     fun `delegated keys are pinned`() {
         assertDelegatedKeys(
             UserSettings::class.java,
-            setOf("iconSize", "iconShape", "maskEnabled", "colorEnabled", "recentForegroundColors", "recentBackgroundColors"),
+            setOf(
+                "iconSize",
+                "iconShape",
+                "maskEnabled",
+                "colorEnabled",
+                "recentForegroundColors",
+                "recentBackgroundColors",
+                "unfinishedExport",
+            ),
         )
     }
 }
