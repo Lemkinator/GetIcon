@@ -35,7 +35,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The icons of [packageNames], all in [style]. A package without an entry in [looks] gets the automatic look. */
@@ -72,28 +71,31 @@ class ExportIconsUseCase @Inject constructor(
     private val mutex = Mutex()
 
     /**
-     * Writes the icons to [target], a document the picker created, and reports the number of icons it is done with to [onProgress].
+     * Writes the icons of [request] to [target], a document the picker created, and reports the number of icons it is done with to
+     * [onProgress].
      *
-     * Skips an icon that fails. A cancellation deletes the document.
+     * Skips an icon that fails. A cancellation deletes the document, also while this waits for [request] or for another export.
      */
     suspend operator fun invoke(
-        request: IconsExportRequest,
         target: Uri,
         onProgress: (done: Int) -> Unit,
-    ): IconsExportResult =
-        mutex.withLock {
+        request: suspend () -> IconsExportRequest,
+    ): IconsExportResult {
+        val icons = deletingOnCancel(target) { request().also { mutex.lock() } }
+        try {
             userSettings.unfinishedExport = target.toString()
             val result =
-                try {
-                    runCatchingContained { archives.write(target) { it.addIcons(request, onProgress) } }
+                deletingOnCancel(target) {
+                    runCatchingContained { archives.write(target) { it.addIcons(icons, onProgress) } }
                         .getOrDefault(IconsExportResult.Failed)
-                } catch (e: CancellationException) {
-                    delete(target)
-                    throw e
                 }
-            if (result == IconsExportResult.Failed) delete(target) else userSettings.unfinishedExport = ""
-            result
+            if (result == IconsExportResult.Failed) delete(target)
+            return result
+        } finally {
+            userSettings.unfinishedExport = ""
+            mutex.unlock()
         }
+    }
 
     /** Deletes the document of an export that ended with its process. Returns whether there was one. */
     suspend fun deleteUnfinished(): Boolean {
@@ -101,17 +103,25 @@ class ExportIconsUseCase @Inject constructor(
         try {
             val target = userSettings.unfinishedExport
             if (target.isNotEmpty()) delete(target.toUri())
+            userSettings.unfinishedExport = ""
             return target.isNotEmpty()
         } finally {
             mutex.unlock()
         }
     }
 
-    private suspend fun delete(target: Uri) =
-        withContext(NonCancellable) {
-            exporter.deleteCreatedDocument(target)
-            userSettings.unfinishedExport = ""
+    private suspend fun <T> deletingOnCancel(
+        target: Uri,
+        block: suspend () -> T,
+    ): T =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            delete(target)
+            throw e
         }
+
+    private suspend fun delete(target: Uri) = withContext(NonCancellable) { exporter.deleteCreatedDocument(target) }
 
     private suspend fun IconArchive.addIcons(
         request: IconsExportRequest,

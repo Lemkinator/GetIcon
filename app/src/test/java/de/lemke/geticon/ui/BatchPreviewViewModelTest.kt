@@ -343,6 +343,34 @@ class BatchPreviewViewModelTest {
     }
 
     @Test
+    fun `a cancel before the apps are known deletes the document`() {
+        lookup.gate = CompletableDeferred()
+        val viewModel = viewModel()
+        viewModel.onTargetPicked(DocumentPick.Created(target))
+        viewModel.cancelExport()
+        exporter.deletedDocuments shouldBe listOf(target)
+        settings.unfinishedExport shouldBe ""
+    }
+
+    @Test
+    fun `a cancel while another export runs deletes only its own document`() {
+        val gate = CompletableDeferred<Unit>()
+        val waitingTarget = "content://test/waiting".toUri()
+        archives.onAdd = { gate.await() }
+        val running = viewModel()
+        running.onTargetPicked(DocumentPick.Created(target))
+        val waiting = viewModel()
+        waiting.onTargetPicked(DocumentPick.Created(waitingTarget))
+        waiting.cancelExport()
+        exporter.deletedDocuments shouldBe listOf(waitingTarget)
+        settings.unfinishedExport shouldBe "content://test/zip"
+        gate.complete(Unit)
+        running.export.value shouldBe IconsExport.Saved(saved = 2, failed = 0)
+        exporter.deletedDocuments shouldBe listOf(waitingTarget)
+        settings.unfinishedExport shouldBe ""
+    }
+
+    @Test
     fun `a cancel without an export changes nothing`() {
         val viewModel = viewModel()
         viewModel.cancelExport()

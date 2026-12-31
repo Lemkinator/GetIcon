@@ -245,11 +245,13 @@ class BatchPreviewViewModel @Inject constructor(
     }
 
     private suspend fun exportTo(target: Uri) {
-        val packageNames = state.mapNotNull { it.packageNames }.first().toSet()
-        export.value = IconsExport.Running(done = 0, total = packageNames.size)
-        val request = state.value.run { IconsExportRequest(packageNames, style, looks) }
+        val onProgress = { done: Int -> export.update { if (it is IconsExport.Running) it.copy(done = done) else it } }
         val result =
-            exportIcons(request, target) { done -> export.update { if (it is IconsExport.Running) it.copy(done = done) else it } }
+            exportIcons(target, onProgress) {
+                val packageNames = state.mapNotNull { it.packageNames }.first().toSet()
+                export.value = IconsExport.Running(done = 0, total = packageNames.size)
+                state.value.run { IconsExportRequest(packageNames, style, looks) }
+            }
         export.value =
             when (result) {
                 is IconsExportResult.Saved -> IconsExport.Saved(result.saved, result.failed)

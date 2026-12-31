@@ -17,10 +17,12 @@
 package de.lemke.geticon.domain
 
 import android.app.Application
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.commonutils.freshTestPreferences
 import de.lemke.commonutils.ui.utils.FakeBitmapExporter
@@ -29,19 +31,26 @@ import de.lemke.geticon.data.FakeIconArchives
 import de.lemke.geticon.data.FakeIconRenderer
 import de.lemke.geticon.data.FakePackageLookup
 import de.lemke.geticon.data.UserSettings
+import de.lemke.geticon.data.ZipIconArchives
 import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.matchers.shouldBe
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,7 +71,7 @@ class ExportIconsUseCaseTest {
 
     private fun app(name: String) = ApplicationInfo().apply { packageName = name }
 
-    private suspend fun export(request: IconsExportRequest = this.request) = exportIcons(request, target) { progress += it }
+    private suspend fun export(request: IconsExportRequest = this.request) = exportIcons(target, { progress += it }) { request }
 
     private fun shouldHaveDeletedTheDocument() {
         exporter.deletedDocuments shouldBe listOf(target)
@@ -158,6 +167,30 @@ class ExportIconsUseCaseTest {
             shouldHaveDeletedTheDocument()
             exportIcons.deleteUnfinished() shouldBe false
         }
+
+    @Test
+    fun `an export waits for the running one and both write their zip file`() =
+        runTest {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val documents = List(2) { ByteArrayOutputStream() }
+            val targets = List(2) { "content://test/zip$it".toUri() }
+            targets.zip(documents).forEach { (uri, stream) -> shadowOf(context.contentResolver).registerOutputStream(uri, stream) }
+            val zipArchives = ZipIconArchives(context, StandardTestDispatcher(testScheduler))
+            val export = ExportIconsUseCase(lookup, renderer, zipArchives, exporter, settings)
+            val gate = CompletableDeferred<Unit>()
+            renderer.gate = gate
+            val results = targets.map { uri -> async { export(uri, {}) { request } } }
+            runCurrent()
+            settings.unfinishedExport shouldBe "content://test/zip0"
+            gate.complete(Unit)
+            results.awaitAll() shouldBe List(2) { IconsExportResult.Saved(saved = 2, failed = 0) }
+            documents.map { it.entryNames() } shouldBe List(2) { listOf("com.a_mask.png", "com.b_mask.png") }
+            exporter.deletedDocuments shouldBe emptyList()
+            settings.unfinishedExport shouldBe ""
+        }
+
+    private fun ByteArrayOutputStream.entryNames(): List<String> =
+        ZipInputStream(toByteArray().inputStream()).use { zip -> generateSequence { zip.nextEntry }.map { it.name }.toList() }
 
     @Test
     fun `leaves the document of a running export alone`() =
