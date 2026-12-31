@@ -27,7 +27,7 @@
 
     <item
         android:id="@+id/extract_icon_from_apk_dest"
-        android:icon="@drawable/ic_oui_apk"
+        android:icon="@drawable/ic_icon_from_apk"
         android:title="@string/extract_icon_from_apk"
         app:showAsAction="always" />
 
