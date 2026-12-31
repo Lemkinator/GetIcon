@@ -30,6 +30,8 @@
     <string name="extract_icon_from_apk">Icon aus APK extrahieren</string>
     <string name="app_icon">App-Icon</string>
     <string name="app_icon_of">Icon von %1$s</string>
+    <string name="size_sharp">%1$d × %1$d px · scharf</string>
+    <string name="size_blurry_above">%1$d × %1$d px · unscharf über %2$d px</string>
 
     <string name="color">Farbe</string>
     <string name="masked">Maskiert</string>

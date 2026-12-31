@@ -18,28 +18,22 @@ package de.lemke.geticon.domain
 
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
-import de.lemke.geticon.data.IconRenderer
-import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.data.AppIcon
 import de.lemke.geticon.domain.model.IconStyle
 import javax.inject.Inject
 
 data class GeneratedIcon(
     val bitmap: Bitmap,
-    val kind: IconKind,
     val fileName: String,
 )
 
-class GenerateIconUseCase @Inject constructor(
-    private val renderer: IconRenderer,
-) {
-    /** Renders the icon of [applicationInfo] in [style], with the name of the file it exports to. */
-    operator fun invoke(
+class GenerateIconUseCase @Inject constructor() {
+    /** Renders [icon] of [applicationInfo] in [style], with the name of the file it exports to. */
+    suspend operator fun invoke(
         applicationInfo: ApplicationInfo,
+        icon: AppIcon,
         style: IconStyle,
-    ): GeneratedIcon {
-        val rendered = renderer.render(applicationInfo, style)
-        return GeneratedIcon(rendered.bitmap, rendered.kind, fileName(applicationInfo.packageName, style))
-    }
+    ): GeneratedIcon = GeneratedIcon(icon.render(style), fileName(applicationInfo.packageName, style))
 
     private fun fileName(
         packageName: String,

@@ -44,6 +44,15 @@
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/app_icon" />
 
+            <TextView
+                android:id="@+id/sizeInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:textColor="?android:textColorSecondary"
+                android:textSize="14sp" />
+
             <Space
                 android:layout_width="match_parent"
                 android:layout_height="0dp" />

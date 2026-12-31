@@ -29,6 +29,7 @@ import de.lemke.commonutils.ui.utils.BitmapSaveResult
 import de.lemke.commonutils.ui.utils.FakeBitmapExporter
 import de.lemke.commonutils.ui.utils.FakeBitmapExporter.Call
 import de.lemke.geticon.data.FakeApkImporter
+import de.lemke.geticon.data.FakeAppIcon
 import de.lemke.geticon.data.FakeIconRenderer
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.domain.GenerateIconUseCase
@@ -42,7 +43,7 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [36])
 class IconViewModelSaveTest {
     private val icon = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-    private val renderer = FakeIconRenderer(icon)
+    private val renderer = FakeIconRenderer(FakeAppIcon(icon))
     private val exporter = FakeBitmapExporter()
     private val apkImporter = FakeApkImporter()
     private val settings = UserSettings(freshTestPreferences())
@@ -59,7 +60,7 @@ class IconViewModelSaveTest {
             IconViewModel(
                 SavedStateHandle(mapOf(IconActivity.KEY_APPLICATION_INFO to appInfo)),
                 settings,
-                GenerateIconUseCase(renderer),
+                GenerateIconUseCase(),
                 renderer,
                 exporter,
                 apkImporter,

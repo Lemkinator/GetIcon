@@ -59,6 +59,7 @@ import dagger.hilt.android.testing.UninstallModules
 import de.lemke.commonutils.HiltTestRule
 import de.lemke.commonutils.bypassOobe
 import de.lemke.commonutils.data.SettingsRepository
+import de.lemke.commonutils.di.DefaultDispatcher
 import de.lemke.commonutils.di.IoDispatcher
 import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.returnFromLaunchedScreen
@@ -153,6 +154,11 @@ class MainActivityTest {
     @IoDispatcher
     @JvmField
     val ioDispatcher: CoroutineDispatcher = Dispatchers.Main
+
+    @BindValue
+    @DefaultDispatcher
+    @JvmField
+    val defaultDispatcher: CoroutineDispatcher = Dispatchers.Main
 
     @BindValue
     @JvmField

@@ -26,6 +26,8 @@ import android.graphics.Insets
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Environment
+import android.text.Spanned
+import android.text.style.TextAppearanceSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -34,6 +36,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.PopupMenu
+import android.widget.TextView
 import androidx.appcompat.widget.SeslSeekBar
 import androidx.core.content.IntentCompat
 import androidx.core.view.drawToBitmap
@@ -71,6 +74,7 @@ import de.lemke.commonutils.ui.utils.DocumentPick
 import de.lemke.commonutils.ui.utils.FakeInAppReview
 import de.lemke.commonutils.ui.utils.singleLaunchActivity
 import de.lemke.geticon.R
+import de.lemke.geticon.data.FakeAppIcon
 import de.lemke.geticon.data.FakeIconRenderer
 import de.lemke.geticon.data.IconRenderer
 import de.lemke.geticon.data.UserSettings
@@ -89,6 +93,7 @@ import io.kotest.matchers.types.shouldNotBeSameInstanceAs
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import org.junit.Before
@@ -113,7 +118,8 @@ class IconActivityTest {
     @get:Rule(order = 0)
     val hiltRule = HiltTestRule(this)
 
-    private val renderer = FakeIconRenderer(testBitmap)
+    private val appIcon = FakeAppIcon(testBitmap)
+    private val renderer = FakeIconRenderer(appIcon)
 
     @BindValue
     @JvmField
@@ -270,7 +276,7 @@ class IconActivityTest {
     }
 
     private fun failIconRendering() {
-        renderer.failure = IOException("test")
+        appIcon.failure = IOException("test")
     }
 
     @Test
@@ -638,7 +644,7 @@ class IconActivityTest {
 
     @Test
     fun colorCheckbox_programmaticUncheck_doesNotCallViewModel() {
-        renderer.kind = IconKind.MASKABLE
+        appIcon.kind = IconKind.MASKABLE
         launchWithAppInfo().use { scenario ->
             scenario.onActivity { activity ->
                 activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
@@ -878,20 +884,101 @@ class IconActivityTest {
     }
 
     @Test
-    fun seekbar_movedAwayAndBack_rendersEachSizeChange() {
+    fun seekbar_movedAwayAndBack_showsEachSizeAndKeepsThePicture() {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             for (progress in listOf(100, 200, 100)) {
                 scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = progress }
                 idleMainLooper()
+                scenario.onActivity { it.sizeInfo() shouldBe "$progress × $progress px · sharp" }
             }
             scenario.onActivity { activity ->
                 ViewModelProvider(activity)[IconViewModel::class.java]
                     .state.value.style.size shouldBe 100
             }
-            renderer.renders.count { it.style.size == 100 } shouldBe 2
-            renderer.renders.count { it.style.size == 200 } shouldBe 1
+            appIcon.previews.size shouldBe 1
         }
+    }
+
+    @Test
+    fun sizeInfo_sharpIcon_namesSizeInTheNormalTextColor() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sizeInfo() shouldBe "512 × 512 px · sharp"
+                val text = activity.findViewById<TextView>(R.id.sizeInfo).text as Spanned
+                val span = text.getSpans(0, text.length, TextAppearanceSpan::class.java).single()
+                text.substring(text.getSpanStart(span), text.getSpanEnd(span)) shouldBe "512 × 512 px"
+            }
+        }
+    }
+
+    @Test
+    fun sizeInfo_blurryIcon_namesTheLargestSharpSize() {
+        appIcon.sharpUpTo = 288
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { it.sizeInfo() shouldBe "512 × 512 px · blurry above 288 px" }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun sizeInfo_inGerman() {
+        appIcon.sharpUpTo = 288
+        userSettings.iconSize = 1024
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { it.sizeInfo() shouldBe "1024 × 1024 px · unscharf über 288 px" }
+            scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 288 }
+            idleMainLooper()
+            scenario.onActivity { it.sizeInfo() shouldBe "288 × 288 px · scharf" }
+        }
+    }
+
+    @Test
+    fun sizeInfo_withoutIcon_isEmpty() {
+        launchWithoutAppInfo().use { scenario ->
+            scenario.onActivity { it.sizeInfo() shouldBe "" }
+        }
+    }
+
+    @Test
+    fun picture_keepsItsSizeForEveryExportSize() {
+        launchWithAppInfo().use { scenario ->
+            for (size in listOf(16, 1024)) {
+                scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = size }
+                idleMainLooper()
+                scenario.onActivity { it.pictureSideDp() shouldBe 276 }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun picture_onSmallScreen() = assertPictureSide(192)
+
+    @Test
+    @Config(qualifiers = "w320dp-h400dp")
+    fun picture_onVeryLowScreen() = assertPictureSide(144)
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun picture_onSmallScreenInLandscape() = assertPictureSide(212)
+
+    private fun assertPictureSide(expectedDp: Int) {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { it.pictureSideDp() shouldBe expectedDp }
+        }
+    }
+
+    private fun IconActivity.sizeInfo(): String = findViewById<TextView>(R.id.sizeInfo).text.toString()
+
+    private fun IconActivity.pictureSideDp(): Int {
+        val picture = findViewById<View>(R.id.icon)
+        picture.height shouldBe picture.width
+        return (picture.width / resources.displayMetrics.density).roundToInt()
     }
 
     @Test
@@ -1217,14 +1304,13 @@ class IconActivityTest {
     fun preview_scrolledDown_endsAbovePanel_onSmallScreen() = assertPreviewEndsAbovePanel()
 
     private fun assertPreviewEndsAbovePanel() {
-        renderer.bitmap = Bitmap.createBitmap(64, 2000, Bitmap.Config.ARGB_8888)
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { it.findViewById<NestedScrollView>(R.id.preview).fullScroll(View.FOCUS_DOWN) }
             idleMainLooper()
             scenario.onActivity { activity ->
-                val iconBottom = activity.findViewById<View>(R.id.icon).boundsInWindow().bottom
-                iconBottom shouldBeLessThanOrEqual activity.findViewById<View>(R.id.sizePanel).boundsInWindow().top
+                val textBottom = activity.findViewById<View>(R.id.sizeInfo).boundsInWindow().bottom
+                textBottom shouldBeLessThanOrEqual activity.findViewById<View>(R.id.sizePanel).boundsInWindow().top
             }
         }
     }

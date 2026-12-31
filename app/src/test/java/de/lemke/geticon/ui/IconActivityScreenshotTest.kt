@@ -23,12 +23,20 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import dagger.hilt.android.testing.UninstallModules
 import de.lemke.commonutils.HiltTestRule
+import de.lemke.commonutils.di.DefaultDispatcher
+import de.lemke.commonutils.di.IoDispatcher
+import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.startColorOnPrimaryCheck
 import de.lemke.geticon.data.UserSettings
+import de.lemke.geticon.di.AppCoroutinesModule
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -40,9 +48,20 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @Config(application = HiltTestApplication::class, sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@UninstallModules(AppCoroutinesModule::class)
 class IconActivityScreenshotTest {
     @get:Rule(order = 0)
     val hiltRule = HiltTestRule(this)
+
+    @BindValue
+    @IoDispatcher
+    @JvmField
+    val ioDispatcher: CoroutineDispatcher = Dispatchers.Main
+
+    @BindValue
+    @DefaultDispatcher
+    @JvmField
+    val defaultDispatcher: CoroutineDispatcher = Dispatchers.Main
 
     @Inject
     lateinit var userSettings: UserSettings
@@ -58,6 +77,7 @@ class IconActivityScreenshotTest {
         val appInfo = context.packageManager.getApplicationInfo(context.packageName, 0)
         val intent = Intent(context, IconActivity::class.java).putExtra(IconActivity.KEY_APPLICATION_INFO, appInfo)
         ActivityScenario.launch<IconActivity>(intent).use {
+            idleMainLooper()
             onView(isRoot()).captureRoboImage(fileName)
         }
     }
