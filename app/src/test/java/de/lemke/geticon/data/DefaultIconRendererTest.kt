@@ -476,6 +476,18 @@ class DefaultIconRendererTest {
         load(app { bitmap(192) }).sharpUpTo(plain(maskEnabled = true)) shouldBe 192
     }
 
+    @Test
+    fun `a stretched bitmap is sharp only up to its coarser side`() {
+        fun stretched(
+            width: Int,
+            height: Int,
+        ) = BitmapDrawable(resources, createBitmap(width, height)).apply { setBounds(0, 0, 512, 512) }
+
+        stretched(width = 512, height = 32).sharpUpTo(512f) shouldBe 32
+        stretched(width = 32, height = 512).sharpUpTo(512f) shouldBe 32
+        stretched(width = 64, height = 64).sharpUpTo(512f) shouldBe 64
+    }
+
     private val resources get() = ApplicationProvider.getApplicationContext<App>().resources
 
     private fun bitmap(side: Int) = BitmapDrawable(resources, createBitmap(side, side).apply { eraseColor(Color.BLUE) })

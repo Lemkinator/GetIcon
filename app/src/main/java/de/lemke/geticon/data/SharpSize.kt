@@ -16,6 +16,7 @@
 
 package de.lemke.geticon.data
 
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -34,11 +35,14 @@ internal fun Drawable.sharpUpTo(visibleWidth: Float): Int? = bitmapScales().minO
 /** The bitmap pixels per pixel of the bounds, for each bitmap in this drawable. */
 private fun Drawable?.bitmapScales(): List<Float> =
     when (this) {
-        is BitmapDrawable -> listOfNotNull(bitmap?.let { it.width / drawnWidth().toFloat() })
+        is BitmapDrawable -> listOfNotNull(bitmap?.let { pixelsPerBoundsPixel(it) })
         is DrawableWrapper -> drawable.bitmapScales()
         is LayerDrawable -> (0 until numberOfLayers).flatMap { getDrawable(it).bitmapScales() }
         is DrawableContainer -> current.bitmapScales()
         else -> emptyList()
     }
 
-private fun BitmapDrawable.drawnWidth(): Int = Rect().also { Gravity.apply(gravity, intrinsicWidth, intrinsicHeight, bounds, it) }.width()
+private fun BitmapDrawable.pixelsPerBoundsPixel(bitmap: Bitmap): Float {
+    val drawn = Rect().also { Gravity.apply(gravity, intrinsicWidth, intrinsicHeight, bounds, it) }
+    return minOf(bitmap.width / drawn.width().toFloat(), bitmap.height / drawn.height().toFloat())
+}
