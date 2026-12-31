@@ -18,6 +18,7 @@ package de.lemke.geticon.ui
 
 import android.app.Activity.RESULT_CANCELED
 import android.app.Activity.RESULT_OK
+import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -55,6 +56,7 @@ import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.PackageLookupModule
 import dev.oneuiproject.oneui.layout.NavDrawerLayout
 import io.kotest.matchers.shouldBe
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -63,6 +65,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -299,6 +302,61 @@ class MainActivitySelectionTest {
                 activity.checkMarks shouldBe listOf(false, true, false)
             }
         }
+
+    /** Selects the app at [position], opens its preview and returns the saved state with the request code of the preview. */
+    private fun selectAndLeave(position: Int): Pair<Bundle, Int> {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            idleMainLooper()
+            controller.get().longClickWithoutFinger(position)
+            idleMainLooper()
+            controller.get().clickView(R.id.menu_item_save_icons)
+            val requestCode = shadowOf(controller.get()).nextStartedActivityForResult.requestCode
+            val saved = Bundle()
+            controller.pause().stop().saveInstanceState(saved)
+            return saved to requestCode
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `Save icons does nothing if the list fails to load after a process death`() {
+        val (saved, _) = selectAndLeave(position = 1)
+        (packageLookup as FakePackageLookup).installedAppsResult = Result.failure(IOException("test"))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup(saved)
+        try {
+            idleMainLooper()
+            val activity = controller.get()
+            activity.drawerLayout.isActionMode shouldBe true
+            activity.clickView(R.id.menu_item_save_icons)
+            idleMainLooper()
+            shadowOf(activity).nextStartedActivityForResult shouldBe null
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `icons saved before the selection is back end it`() {
+        val (saved, requestCode) = selectAndLeave(position = 1)
+        val controller = Robolectric.buildActivity(MainActivity::class.java)
+        try {
+            controller.create(saved).start()
+            controller.get().activityResultRegistry.dispatchResult(requestCode, RESULT_OK, null) shouldBe true
+            controller
+                .restoreInstanceState(saved)
+                .postCreate(saved)
+                .resume()
+                .visible()
+            idleMainLooper()
+            controller.get().drawerLayout.isActionMode shouldBe false
+            controller.get().states shouldBe listOf(null, null, null)
+            controller.get().checkMarks shouldBe listOf(false, false, false)
+        } finally {
+            controller.destroy()
+        }
+    }
 
     @Test
     fun `an export that a dead process left shows one error`() {

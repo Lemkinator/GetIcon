@@ -49,6 +49,8 @@ internal class AppSelectionBinder(
     private val shownEntries: List<AppInfoViewData>
         get() = appPicker.headerFooterAdapter.getDataSetFiltered().filterIsInstance<AppInfoViewData>()
 
+    private val shownApps: List<AppInfo> get() = shownEntries.map { it.appInfo }
+
     init {
         appPicker.addOnChildAttachStateChangeListener(
             object : RecyclerView.OnChildAttachStateChangeListener {
@@ -83,7 +85,7 @@ internal class AppSelectionBinder(
     }
 
     /** Takes over the apps that the list shows after a filter or a new list. */
-    fun onShownAppsChanged() = viewModel.onShownAppsChanged(shownEntries.map { it.appInfo })
+    fun onShownAppsChanged() = viewModel.onShownAppsChanged(shownApps)
 
     /** Toggles the app if the user is selecting apps. Returns whether it did. */
     fun toggle(appInfo: AppInfo): Boolean {
@@ -102,9 +104,13 @@ internal class AppSelectionBinder(
         toolbarLayout.post { if (isSelecting) showSelection() }
     }
 
+    /** Ends the selection, also one that [restore] has not shown yet. */
     fun end() {
+        if (toolbarLayout.isActionMode) toolbarLayout.endActionMode() else onEnd()
+    }
+
+    private fun onEnd() {
         viewModel.end()
-        toolbarLayout.endActionMode()
         submitEntries()
     }
 
@@ -112,12 +118,9 @@ internal class AppSelectionBinder(
         submitEntries()
         toolbarLayout.startActionMode(
             onInflateMenu = { menu, menuInflater -> menuInflater.inflate(R.menu.menu_select, menu) },
-            onEnd = {
-                viewModel.end()
-                submitEntries()
-            },
+            onEnd = ::onEnd,
             onSelectMenuItem = {
-                onSaveIcons(selectedPackages())
+                saveIcons()
                 true
             },
             onSelectAll = ::selectAll,
@@ -134,13 +137,19 @@ internal class AppSelectionBinder(
         appPicker.submitList(entries)
     }
 
-    /** The packages of all selected apps in the order of the whole list, each once: a clone of an app has the same package. */
-    private fun selectedPackages(): List<String> =
-        apps
-            .filter { it.appInfo in viewModel.selectedApps }
-            .sortedWith(compareBy(Collator.getInstance()) { it.label })
-            .map { it.appInfo.packageName }
-            .distinct()
+    /**
+     * Passes on the packages of all selected apps in the order of the whole list, each once: a clone of an app has the same package.
+     * The selection comes back before the list after a process death, so there can be no app yet.
+     */
+    private fun saveIcons() {
+        val selected =
+            apps
+                .filter { it.appInfo in viewModel.selectedApps }
+                .sortedWith(compareBy(Collator.getInstance()) { it.label })
+                .map { it.appInfo.packageName }
+                .distinct()
+        if (selected.isNotEmpty()) onSaveIcons(selected)
+    }
 
     private fun selectAll(isSelected: Boolean) {
         val shown = shownEntries
@@ -150,7 +159,7 @@ internal class AppSelectionBinder(
     }
 
     private fun toggleAt(position: Int) {
-        toggle(shownEntries[position].appInfo)
+        toggle(shownApps[position])
     }
 
     private fun bindCell(cell: View) {
@@ -159,16 +168,20 @@ internal class AppSelectionBinder(
             true
         }
         ViewCompat.replaceAccessibilityAction(cell, ACTION_LONG_CLICK, cell.context.getString(R.string.select), null)
-        describe(cell)
+        describe(cell, shownApps)
     }
 
     private fun describeCells() {
-        for (index in 0 until appPicker.childCount) describe(appPicker.getChildAt(index))
+        val shown = shownApps
+        for (index in 0 until appPicker.childCount) describe(appPicker.getChildAt(index), shown)
     }
 
-    private fun describe(cell: View) {
+    private fun describe(
+        cell: View,
+        shown: List<AppInfo>,
+    ) {
         // A cell that fades out has no position.
-        val app = shownEntries.map { it.appInfo }.getOrNull(appPicker.getChildAdapterPosition(cell))
+        val app = shown.getOrNull(appPicker.getChildAdapterPosition(cell))
         val state = viewModel.selection.value?.let { cell.context.getString(if (app in it) R.string.selected else R.string.not_selected) }
         ViewCompat.setStateDescription(cell, state)
     }
