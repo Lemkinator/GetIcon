@@ -21,6 +21,9 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader.TileMode.CLAMP
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
@@ -32,6 +35,7 @@ import android.graphics.drawable.StateListDrawable
 import android.graphics.drawable.shapes.OvalShape
 import android.view.Gravity
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -175,6 +179,27 @@ class DefaultIconRendererTest {
             icon.render(ORIGINAL, plain()).sameAs(load(installedApp()).render(ORIGINAL, plain())) shouldBe true
         }
         icon.sharpUpTo(HOME_SCREEN, plain()) shouldBe null
+    }
+
+    @Test
+    fun `an icon on a white or a black ground differs from the same icon on none`() {
+        val mark = disc(Color.RED, 0.3f)
+        for (ground in listOf(Color.WHITE, Color.BLACK)) {
+            withClue(Integer.toHexString(ground)) {
+                val grounded = FlatArtwork(flatIcon(ColorDrawable(ground), mark))
+                grounded.differsFrom(FlatArtwork(flatIcon(mark))) shouldBe true
+                grounded.differsFrom(FlatArtwork(flatIcon(ColorDrawable(ground), mark))) shouldBe false
+            }
+        }
+    }
+
+    @Test
+    fun `an icon with soft edges does not differ from its picture for another density`() {
+        for (color in listOf(Color.WHITE, Color.BLACK, Color.RED)) {
+            withClue(Integer.toHexString(color)) {
+                FlatArtwork(softDisc(192, color)).differsFrom(FlatArtwork(softDisc(72, color))) shouldBe false
+            }
+        }
     }
 
     @Test
@@ -762,6 +787,19 @@ class DefaultIconRendererTest {
         color: Int,
         inset: Float,
     ) = InsetDrawable(ShapeDrawable(OvalShape()).apply { paint.color = color }, inset)
+
+    /** A disc whose outer quarter fades out. */
+    private fun softDisc(
+        side: Int,
+        color: Int,
+    ): BitmapDrawable {
+        val radius = side / 2f
+        val fade = RadialGradient(radius, radius, radius, intArrayOf(color, color, color and 0xFFFFFF), floatArrayOf(0f, 0.75f, 1f), CLAMP)
+        return BitmapDrawable(
+            resources,
+            createBitmap(side, side).applyCanvas { drawCircle(radius, radius, radius, Paint().apply { shader = fade }) },
+        )
+    }
 
     private fun glyphIcon() = AdaptiveIconDrawable(UntintableColor(Color.RED), InsetDrawable(ColorDrawable(Color.BLUE), 0.35f))
 

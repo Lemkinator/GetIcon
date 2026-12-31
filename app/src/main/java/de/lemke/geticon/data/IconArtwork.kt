@@ -79,10 +79,19 @@ private fun IconArtwork.drawnInShape(
         restore()
     }
 
-/** Whether the pictures differ in more than their density. */
+/** Whether the pictures differ in more than their density, on a white or on a black ground: one ground alone hides a part. */
 internal fun IconArtwork.differsFrom(other: IconArtwork): Boolean {
-    val pixels = pixelsOverWhite()
-    val otherPixels = other.pixelsOverWhite()
+    val picture = comparedPicture()
+    val otherPicture = other.comparedPicture()
+    return listOf(Color.WHITE, Color.BLACK).any { ground ->
+        colorDifference(picture.pixelsOver(ground), otherPicture.pixelsOver(ground)) > DIFFERENT_SHARE
+    }
+}
+
+private fun colorDifference(
+    pixels: IntArray,
+    otherPixels: IntArray,
+): Double {
     val difference =
         pixels.indices.sumOf { index ->
             val pixel = pixels[index]
@@ -90,17 +99,18 @@ internal fun IconArtwork.differsFrom(other: IconArtwork): Boolean {
             abs(Color.red(pixel) - Color.red(otherPixel)) + abs(Color.green(pixel) - Color.green(otherPixel)) +
                 abs(Color.blue(pixel) - Color.blue(otherPixel))
         }
-    return difference / (pixels.size * CHANNELS * MAX_VALUE) > DIFFERENT_SHARE
+    return difference / (pixels.size * CHANNELS * MAX_VALUE)
 }
 
-private fun IconArtwork.pixelsOverWhite(): IntArray {
-    val style = IconStyle(COMPARED_SIDE, IconShape.SQUARE, colorEnabled = false, foregroundColor = 0, backgroundColor = 0)
-    val picture = toBitmap(style)
+private fun IconArtwork.comparedPicture(): Bitmap =
+    toBitmap(IconStyle(COMPARED_SIDE, IconShape.SQUARE, colorEnabled = false, foregroundColor = 0, backgroundColor = 0))
+
+private fun Bitmap.pixelsOver(ground: Int): IntArray {
     val pixels = IntArray(COMPARED_SIDE * COMPARED_SIDE)
     createBitmap(COMPARED_SIDE, COMPARED_SIDE)
         .applyCanvas {
-            drawColor(Color.WHITE)
-            drawBitmap(picture, 0f, 0f, null)
+            drawColor(ground)
+            drawBitmap(this@pixelsOver, 0f, 0f, null)
         }.getPixels(pixels, 0, COMPARED_SIDE, 0, 0, COMPARED_SIDE, COMPARED_SIDE)
     return pixels
 }
