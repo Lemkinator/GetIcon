@@ -251,10 +251,9 @@ class IconViewModelTest : ShouldSpec(
             should("draw one small picture for each look only with color") {
                 appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
                 val viewModel = buildViewModel(appInfo)
-                viewModel.state.value.looks shouldBe listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
-                viewModel.state.value.stylePreviews shouldBe emptyList()
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC), StyleChoice(IconLook.CONTRAST))
                 viewModel.onColorChanged(true)
-                viewModel.state.value.stylePreviews shouldBe listOf(icon, icon)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC, icon), StyleChoice(IconLook.CONTRAST, icon))
                 val small = defaultStyle.copy(size = 156, colorEnabled = true)
                 appIcon.renders shouldBe listOf(small, small.copy(look = IconLook.CONTRAST))
             }
@@ -274,9 +273,46 @@ class IconViewModelTest : ShouldSpec(
                 appIcon.renders.size shouldBe 6
             }
 
+            should("keep the styles with their pictures until the pictures of another shape are drawn") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST, IconLook.BRIGHTNESS)
+                appIcon.looksOfShapes[IconShape.CIRCLE] = listOf(IconLook.AUTOMATIC, IconLook.BRIGHTNESS)
+                userSettings.colorEnabled = true
+                val viewModel = buildViewModel(appInfo)
+                val previewGate = CompletableDeferred<Unit>()
+                val pictureGate = CompletableDeferred<Unit>()
+                appIcon.gate = previewGate
+                viewModel.onShapeSelected(IconShape.CIRCLE)
+                appIcon.gate = pictureGate
+                previewGate.complete(Unit)
+                appIcon.renders.last().shape shouldBe IconShape.CIRCLE
+                viewModel.state.value.styles shouldBe
+                    listOf(
+                        StyleChoice(IconLook.AUTOMATIC, icon),
+                        StyleChoice(IconLook.CONTRAST, icon),
+                        StyleChoice(IconLook.BRIGHTNESS, icon),
+                    )
+                pictureGate.complete(Unit)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC, icon), StyleChoice(IconLook.BRIGHTNESS, icon))
+            }
+
+            should("offer the first styles together with the preview, before their pictures are drawn") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                userSettings.colorEnabled = true
+                val previewGate = CompletableDeferred<Unit>()
+                val pictureGate = CompletableDeferred<Unit>()
+                appIcon.gate = previewGate
+                val viewModel = buildViewModel(appInfo)
+                appIcon.gate = pictureGate
+                previewGate.complete(Unit)
+                viewModel.state.value.preview shouldBe preview
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC), StyleChoice(IconLook.CONTRAST))
+                pictureGate.complete(Unit)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC, icon), StyleChoice(IconLook.CONTRAST, icon))
+            }
+
             should("draw no small pictures for one look") {
                 userSettings.colorEnabled = true
-                buildViewModel(appInfo).state.value.stylePreviews shouldBe emptyList()
+                buildViewModel(appInfo).state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC))
                 appIcon.renders shouldBe emptyList()
             }
 
@@ -287,9 +323,9 @@ class IconViewModelTest : ShouldSpec(
                 val viewModel = buildViewModel(appInfo)
                 viewModel.onLookSelected(IconLook.CONTRAST)
                 viewModel.onShapeSelected(IconShape.CIRCLE)
-                viewModel.state.value.looks shouldBe listOf(IconLook.AUTOMATIC)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC))
                 viewModel.onShapeSelected(IconShape.SQUARE)
-                viewModel.state.value.looks shouldBe listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC, icon), StyleChoice(IconLook.CONTRAST, icon))
                 viewModel.state.value.style.look shouldBe IconLook.CONTRAST
             }
 

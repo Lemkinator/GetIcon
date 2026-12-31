@@ -58,6 +58,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** A look to choose in the row "Style" with its small colored [picture], or null until that is drawn. */
+data class StyleChoice(
+    val look: IconLook,
+    val picture: Bitmap? = null,
+)
+
 data class IconUiState(
     val preview: Bitmap? = null,
     val appName: String = "",
@@ -72,9 +78,7 @@ data class IconUiState(
     val shapes: List<IconShape> = listOf(IconShape.PHONE),
     val source: IconSource = IconSource.ORIGINAL,
     val sources: List<IconSource> = listOf(IconSource.ORIGINAL),
-    val looks: List<IconLook> = listOf(IconLook.AUTOMATIC),
-    /** One small colored picture for each of [looks], or none before the first drawing. */
-    val stylePreviews: List<Bitmap> = emptyList(),
+    val styles: List<StyleChoice> = listOf(StyleChoice(IconLook.AUTOMATIC)),
     val isPlaceholder: Boolean = false,
     val sharpUpTo: Int? = null,
     val recentForegroundColors: List<Int> = listOf(DEFAULT_FOREGROUND_COLOR),
@@ -177,19 +181,33 @@ class IconViewModel @Inject constructor(
             )
     }
 
-    /** Draws one preview at a time; a change of the size draws none, and only the latest change during a drawing draws one. */
+    /**
+     * Draws one preview at a time; a change of the size draws none, and only the latest change during a drawing draws one.
+     * A row of styles that is there stays until all pictures of the next one are drawn.
+     */
     private suspend fun showPreviews(icon: AppIcon) {
-        var smallStyle: Pair<IconSource, IconStyle>? = null
+        var drawnStyle: Pair<IconSource, IconStyle>? = null
+        var drawnChoices = emptyList<StyleChoice>()
         state.map { it.source to it.style.copy(size = 0) }.distinctUntilChanged().collect { (source, style) ->
             runCatchingContained {
                 val preview = icon.preview(source, style)
                 val looks = icon.looks(source, style)
-                state.update { it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(source, style), looks = looks) }
-                val newSmallStyle = source to style.copy(size = STYLE_PREVIEW_SIZE, look = IconLook.AUTOMATIC)
-                if (style.colorEnabled && looks.size > 1 && newSmallStyle != smallStyle) {
-                    val stylePreviews = looks.map { icon.render(source, newSmallStyle.second.copy(look = it)) }
-                    state.update { it.copy(stylePreviews = stylePreviews) }
-                    smallStyle = newSmallStyle
+                val smallStyle = style.copy(size = STYLE_PREVIEW_SIZE, colorEnabled = true, look = IconLook.AUTOMATIC)
+                val isDrawn = drawnStyle == source to smallStyle
+                val needsPictures = style.colorEnabled && looks.size > 1 && !isDrawn
+                state.update {
+                    val styles =
+                        when {
+                            isDrawn -> drawnChoices
+                            needsPictures && it.styles.size > 1 -> it.styles
+                            else -> looks.map { look -> StyleChoice(look) }
+                        }
+                    it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(source, style), styles = styles)
+                }
+                if (needsPictures) {
+                    drawnChoices = looks.map { StyleChoice(it, icon.render(source, smallStyle.copy(look = it))) }
+                    drawnStyle = source to smallStyle
+                    state.update { it.copy(styles = drawnChoices) }
                 }
             }.onFailure { exitWith(IconExit.GenerateFailed) }
         }

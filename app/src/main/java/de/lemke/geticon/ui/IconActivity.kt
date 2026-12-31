@@ -217,7 +217,7 @@ class IconActivity : AbsFloatingScrollActivity() {
         updatePictureSide(state.showsSourceSwitch)
         picture.sourceSwitch.isVisible = state.showsSourceSwitch
         picture.sourceSwitch.check(if (state.source == IconSource.ORIGINAL) R.id.sourceOriginal else R.id.sourceHomeScreen)
-        panel.render(IconPanelState(state.shapes, state.style, state.looks, state.stylePreviews, isEnabled = !state.isPlaceholder))
+        panel.render(IconPanelState(state.shapes, state.style, state.styles, isEnabled = !state.isPlaceholder))
         if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true
