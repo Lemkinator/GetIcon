@@ -52,7 +52,8 @@ class DefaultIconRendererTest {
 
     @Before
     fun setUp() {
-        renderer = DefaultIconRenderer(ApplicationProvider.getApplicationContext<App>())
+        val app = ApplicationProvider.getApplicationContext<App>()
+        renderer = DefaultIconRenderer(app, OriginalIconLoader(app))
     }
 
     @Test

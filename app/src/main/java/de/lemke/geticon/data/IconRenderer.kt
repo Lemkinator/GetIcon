@@ -25,8 +25,6 @@ import android.graphics.Canvas
 import android.graphics.PorterDuff
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
-import android.os.Build.VERSION.SDK_INT
-import android.os.Build.VERSION_CODES.TIRAMISU
 import android.util.Log
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.createBitmap
@@ -52,6 +50,7 @@ interface IconRenderer {
 
 class DefaultIconRenderer @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    private val originalIconLoader: OriginalIconLoader,
 ) : IconRenderer {
     override fun label(applicationInfo: ApplicationInfo): String = applicationInfo.loadLabel(context.packageManager).toString()
 
@@ -61,22 +60,33 @@ class DefaultIconRenderer @Inject constructor(
     ): RenderedIcon {
         val size = style.size
         val packageManager = context.packageManager
-        val appIcon = loadIcon(applicationInfo, packageManager) ?: return RenderedIcon(createBitmap(size, size), IconKind.LEGACY)
+        val icon =
+            originalIconLoader.load(applicationInfo)
+                ?: loadIcon(applicationInfo, packageManager)
+                ?: return RenderedIcon(createBitmap(size, size), IconKind.LEGACY)
 
         @SuppressLint("RestrictedApi")
         val maskedAppIcon = semGetApplicationIconForIconTray(packageManager, applicationInfo.packageName, 1)
         val kind =
             when {
-                appIcon is AdaptiveIconDrawable -> IconKind.ADAPTIVE
+                icon.drawable is AdaptiveIconDrawable -> IconKind.ADAPTIVE
                 maskedAppIcon != null -> IconKind.MASKABLE
                 else -> IconKind.LEGACY
             }
-        val drawable = appIcon.mutate()
+        val drawable = icon.drawable.mutate()
         val bitmap =
             when {
-                drawable is AdaptiveIconDrawable && drawable.foreground != null && drawable.background != null -> drawable.drawLayers(style)
-                style.maskEnabled && maskedAppIcon != null -> maskedAppIcon.toBitmap(size, size)
-                else -> drawable.toBitmap(size, size)
+                drawable is AdaptiveIconDrawable && drawable.foreground != null && drawable.background != null -> {
+                    drawable.drawLayers(style, icon.themedLayer)
+                }
+
+                style.maskEnabled && maskedAppIcon != null -> {
+                    maskedAppIcon.toBitmap(size, size)
+                }
+
+                else -> {
+                    drawable.toBitmap(size, size)
+                }
             }
         return RenderedIcon(bitmap, kind)
     }
@@ -85,20 +95,24 @@ class DefaultIconRenderer @Inject constructor(
     private fun loadIcon(
         applicationInfo: ApplicationInfo,
         packageManager: PackageManager,
-    ): Drawable? =
+    ): LoadedIcon? =
         try {
-            applicationInfo.loadIcon(packageManager)
+            LoadedIcon(applicationInfo.loadIcon(packageManager))
         } catch (e: Exception) {
             Log.w("DefaultIconRenderer", "loadIcon failed for ${applicationInfo.packageName}", e)
-            AppCompatResources.getDrawable(context, dev.oneuiproject.oneui.R.drawable.ic_oui_file_type_image)
+            AppCompatResources.getDrawable(context, dev.oneuiproject.oneui.R.drawable.ic_oui_file_type_image)?.let(::LoadedIcon)
         }
 
-    private fun AdaptiveIconDrawable.drawLayers(style: IconStyle): Bitmap {
+    private fun AdaptiveIconDrawable.drawLayers(
+        style: IconStyle,
+        themedLayer: Drawable?,
+    ): Bitmap {
         val bitmap = createBitmap(style.size, style.size)
         val side = (VISIBLE_SIDE_DP * context.resources.displayMetrics.density).roundToInt()
         setBounds(0, 0, side, side)
-        var foreground = foreground.mutate()
-        if (style.colorEnabled && SDK_INT >= TIRAMISU) monochrome?.let { foreground = it.mutate() }
+        val layerBounds = foreground.bounds
+        val foreground = (themedLayer.takeIf { style.colorEnabled } ?: foreground).mutate()
+        foreground.bounds = layerBounds
         val canvas = Canvas(bitmap)
         val scale = style.size / side.toFloat()
         canvas.scale(scale, scale)
