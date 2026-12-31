@@ -33,7 +33,6 @@ import de.lemke.geticon.databinding.ViewIconPanelBinding
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import de.lemke.geticon.ui.widget.PictureChoice
-import dev.oneuiproject.oneui.ktx.onProgressChanged
 import java.util.Locale
 
 /** What the icon panel shows. */
@@ -89,9 +88,7 @@ internal class IconPanelBinder(
             listener.onSizeSubmitted()
             true
         }
-        panel.sizeSeekbar.min = MIN_ICON_SIZE
-        panel.sizeSeekbar.max = MAX_ICON_SIZE
-        panel.sizeSeekbar.onProgressChanged { listener.onSizeChanged(it) }
+        panel.sizeSeekbar.onSizeChanged = listener::onSizeChanged
         panel.colorButtonBackground.onSingleLaunchClick { listener.onBackgroundColorClicked() }
         panel.colorButtonForeground.onSingleLaunchClick { listener.onForegroundColorClicked() }
     }
@@ -103,7 +100,7 @@ internal class IconPanelBinder(
         isRendering = true
         panel.colorSwitch.isChecked = showsColors
         listOf(panel.shapeRow, panel.colorSwitch, panel.sizeEdittext, panel.sizeSeekbar).forEach { it.isEnabled = state.isEnabled }
-        if (panel.sizeSeekbar.progress != style.size) panel.sizeSeekbar.progress = style.size
+        if (panel.sizeSeekbar.size != style.size) panel.sizeSeekbar.size = style.size
         if (enteredSize() != style.size) panel.sizeEdittext.setText(style.size.formatted())
         isRendering = false
         showRow(panel.colorButtons, showsColors)

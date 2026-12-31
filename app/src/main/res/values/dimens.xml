@@ -19,5 +19,6 @@
     <!--The width of the panel column in landscape, where the picture column has the weight 1.-->
     <item name="icon_panel_weight" type="dimen" format="float">1</item>
     <dimen name="picture_choice_size">52dp</dimen>
+    <dimen name="size_dot_radius">2dp</dimen>
     <dimen name="index_tip_top_margin">40dp</dimen>
 </resources>

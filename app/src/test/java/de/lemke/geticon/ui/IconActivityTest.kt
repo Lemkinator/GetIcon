@@ -31,19 +31,24 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.Spanned
 import android.text.style.TextAppearanceSpan
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.PopupMenu
 import android.widget.TextView
-import androidx.appcompat.widget.SeslSeekBar
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.IntentCompat
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.os.bundleOf
 import androidx.core.view.children
+import androidx.core.view.drawToBitmap
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.ViewModelProvider
 import androidx.picker3.app.SeslColorPickerDialog
@@ -85,6 +90,7 @@ import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_BACKGROUND_COLOR
 import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.IconRendererModule
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.ui.widget.SizeSeekBar
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.floats.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
@@ -294,7 +300,6 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 256
                 val item = RoboMenuItem(R.id.menu_item_icon_save_as_image)
                 activity.onOptionsItemSelected(item) shouldBe true
                 val startedIntent = shadowOf(activity).nextStartedActivityForResult?.intent
@@ -309,7 +314,6 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 256
                 val item = RoboMenuItem(R.id.menu_item_icon_share)
                 activity.onOptionsItemSelected(item) shouldBe true
             }
@@ -615,7 +619,6 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 256
                 val item = RoboMenuItem(android.R.id.home)
                 activity.onOptionsItemSelected(item) shouldBe false
             }
@@ -802,7 +805,6 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 256
                 activity.findViewById<ImageView>(R.id.icon).performLongClick() shouldBe true
             }
             idleMainLooper()
@@ -944,9 +946,8 @@ class IconActivityTest {
 
     @Test
     fun sizeEdittext_editorAction_aboveMaxAtMaxSize_showsClampedSizeWithCursorAtEnd() {
+        userSettings.iconSize = 1024
         launchWithAppInfo().use { scenario ->
-            idleMainLooper()
-            scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 1024 }
             idleMainLooper()
             onView(withId(R.id.size_edittext)).perform(replaceText("5000"), pressImeActionButton())
             idleMainLooper()
@@ -962,9 +963,8 @@ class IconActivityTest {
 
     @Test
     fun sizeEdittext_editorAction_belowMinAtMinSize_showsClampedSize() {
+        userSettings.iconSize = 16
         launchWithAppInfo().use { scenario ->
-            idleMainLooper()
-            scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 16 }
             idleMainLooper()
             onView(withId(R.id.size_edittext)).perform(replaceText("3"), pressImeActionButton())
             idleMainLooper()
@@ -1008,17 +1008,161 @@ class IconActivityTest {
     }
 
     @Test
+    fun seekbar_touchNearACommonSize_picksThatSize() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sizeSlider().run {
+                    touch(MotionEvent.ACTION_DOWN, position = 590)
+                    touch(MotionEvent.ACTION_UP, position = 590)
+                    progress shouldBe 597
+                    stateDescription shouldBe "192 pixels"
+                }
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<EditText>(R.id.size_edittext).text.toString() shouldBe "192"
+                activity.sizeInfo() shouldBe "192 × 192 px · sharp"
+                userSettings.iconSize shouldBe 192
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_drag_ticksOnceWhenItReachesACommonSize() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sizeSlider().run {
+                    touch(MotionEvent.ACTION_DOWN, position = 400)
+                    touch(MotionEvent.ACTION_MOVE, position = 500)
+                    size shouldBeInRange 126..130
+                    shadowOf(this).lastHapticFeedbackPerformed() shouldNotBe HapticFeedbackConstants.CLOCK_TICK
+                    touch(MotionEvent.ACTION_MOVE, position = 590)
+                    size shouldBe 192
+                    shadowOf(this).lastHapticFeedbackPerformed() shouldBe HapticFeedbackConstants.CLOCK_TICK
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    touch(MotionEvent.ACTION_MOVE, position = 605)
+                    size shouldBe 192
+                    touch(MotionEvent.ACTION_UP, position = 605)
+                    shadowOf(this).lastHapticFeedbackPerformed() shouldBe HapticFeedbackConstants.LONG_PRESS
+                }
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_sizeFromTheField_staysExact() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            onView(withId(R.id.size_edittext)).perform(replaceText("200"), pressImeActionButton())
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<EditText>(R.id.size_edittext).text.toString() shouldBe "200"
+                activity.sizeSlider().progress shouldBe 607
+                activity.sizeSlider().stateDescription shouldBe "200 pixels"
+                userSettings.iconSize shouldBe 200
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_accessibilitySteps_goToTheNextCommonSize() {
+        userSettings.iconSize = 200
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sizeSlider().run {
+                    performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) shouldBe true
+                    size shouldBe 512
+                    performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) shouldBe true
+                    userSettings.iconSize shouldBe 192
+                    size = 1024
+                    performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) shouldBe false
+                    isEnabled = false
+                    performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) shouldBe false
+                    size shouldBe 1024
+                }
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_arrowKey_leavesACommonSize() {
+        userSettings.iconSize = 192
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sizeSlider().run {
+                    onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)) shouldBe true
+                    size shouldBe 200
+                }
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_marksTheCommonSizes() {
+        userSettings.iconSize = 16
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val slider = activity.sizeSlider()
+                val dots = slider.dotsAt(listOf(264, 597, 833))
+                dots shouldBe List(3) { slider.context.getColor(R.color.size_dot) }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+ar-ldrtl")
+    fun seekbar_rightToLeft_mirrorsTheMarks() {
+        userSettings.iconSize = 16
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val slider = activity.sizeSlider()
+                slider.dotsAt(listOf(1000 - 264, 1000 - 597, 1000 - 833)) shouldBe List(3) { slider.context.getColor(R.color.size_dot) }
+            }
+        }
+    }
+
+    private fun IconActivity.sizeSlider() = findViewById<SizeSeekBar>(R.id.size_seekbar)
+
+    private fun SizeSeekBar.xOf(position: Int): Float = paddingLeft + (width - paddingLeft - paddingRight) * position / 1000f
+
+    private fun SizeSeekBar.dotsAt(positions: List<Int>): List<Int> {
+        val bitmap = drawToBitmap()
+        return positions.map { bitmap.getPixel(xOf(it).toInt(), height / 2) }
+    }
+
+    private fun SizeSeekBar.touch(
+        action: Int,
+        position: Int,
+    ) {
+        val event = MotionEvent.obtain(0L, 0L, action, xOf(position), height / 2f, 0)
+        onTouchEvent(event)
+        event.recycle()
+    }
+
+    /** Moves the thumb as a service does that sets the position directly. */
+    private fun SizeSeekBar.setPosition(position: Int) {
+        val arguments = bundleOf(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE to position.toFloat())
+        performAccessibilityAction(android.R.id.accessibilityActionSetProgress, arguments) shouldBe true
+    }
+
+    @Test
     fun seekbar_movedAwayAndBack_showsEachSizeAndKeepsThePicture() {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
-            for (progress in listOf(100, 200, 100)) {
-                scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = progress }
+            for ((position, size) in listOf(500 to 128, 750 to 362, 500 to 128)) {
+                scenario.onActivity { it.sizeSlider().setPosition(position) }
                 idleMainLooper()
-                scenario.onActivity { it.sizeInfo() shouldBe "$progress × $progress px · sharp" }
+                scenario.onActivity { it.sizeInfo() shouldBe "$size × $size px · sharp" }
             }
             scenario.onActivity { activity ->
                 ViewModelProvider(activity)[IconViewModel::class.java]
-                    .state.value.style.size shouldBe 100
+                    .state.value.style.size shouldBe 128
             }
             appIcon.previews.size shouldBe 1
         }
@@ -1054,7 +1198,7 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { it.sizeInfo() shouldBe "1024 × 1024 px · unscharf über 288 px" }
-            scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 288 }
+            onView(withId(R.id.size_edittext)).perform(replaceText("288"), pressImeActionButton())
             idleMainLooper()
             scenario.onActivity { it.sizeInfo() shouldBe "288 × 288 px · scharf" }
         }
@@ -1070,8 +1214,8 @@ class IconActivityTest {
     @Test
     fun picture_keepsItsSizeForEveryExportSize() {
         launchWithAppInfo().use { scenario ->
-            for (size in listOf(16, 1024)) {
-                scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = size }
+            for (position in listOf(0, 1000)) {
+                scenario.onActivity { it.sizeSlider().setPosition(position) }
                 idleMainLooper()
                 scenario.onActivity { it.pictureSideDp() shouldBe 276 }
             }

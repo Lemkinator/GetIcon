@@ -94,7 +94,7 @@
 
     </LinearLayout>
 
-    <androidx.appcompat.widget.SeslSeekBar
+    <de.lemke.geticon.ui.widget.SizeSeekBar
         android:id="@+id/size_seekbar"
         android:layout_width="match_parent"
         android:layout_height="48dp"
