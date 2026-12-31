@@ -52,17 +52,16 @@ class DefaultIconRenderer @Inject constructor(
         withContext(dispatcher) {
             val density = context.resources.displayMetrics.density
             val previewSize = (MAX_PREVIEW_DP * density).roundToInt().coerceAtMost(MAX_PREVIEW_PX)
-            val icon = originalIconLoader.load(applicationInfo) ?: loadPhoneIcon(applicationInfo)
-            DefaultAppIcon(artworkOf(icon, applicationInfo.packageName, density), previewSize, dispatcher)
+            val icon = originalIconLoader.load(applicationInfo) ?: loadPhoneIcon(applicationInfo, density)
+            DefaultAppIcon(artworkOf(icon, applicationInfo.packageName), previewSize, dispatcher)
         }
 
     private fun artworkOf(
         icon: LoadedIcon,
         packageName: String,
-        density: Float,
     ): IconArtwork =
         when (val drawable = icon.drawable.mutate()) {
-            is AdaptiveIconDrawable -> LayeredArtwork(drawable, icon.themedLayer, density)
+            is AdaptiveIconDrawable -> LayeredArtwork(drawable, icon.themedLayer, icon.density)
             else -> FlatArtwork(drawable, trayIcon(packageName))
         }
 
@@ -70,13 +69,16 @@ class DefaultIconRenderer @Inject constructor(
     private fun trayIcon(packageName: String): Drawable? = semGetApplicationIconForIconTray(context.packageManager, packageName, 1)
 
     @Suppress("TooGenericExceptionCaught")
-    private fun loadPhoneIcon(applicationInfo: ApplicationInfo): LoadedIcon =
+    private fun loadPhoneIcon(
+        applicationInfo: ApplicationInfo,
+        density: Float,
+    ): LoadedIcon =
         try {
-            LoadedIcon(applicationInfo.loadIcon(context.packageManager))
+            LoadedIcon(applicationInfo.loadIcon(context.packageManager), density)
         } catch (e: Exception) {
             Log.w("DefaultIconRenderer", "loadIcon failed for ${applicationInfo.packageName}", e)
             val placeholder = AppCompatResources.getDrawable(context, dev.oneuiproject.oneui.R.drawable.ic_oui_file_type_image)
-            LoadedIcon(placeholder ?: Color.TRANSPARENT.toDrawable())
+            LoadedIcon(placeholder ?: Color.TRANSPARENT.toDrawable(), density)
         }
 
     private companion object {

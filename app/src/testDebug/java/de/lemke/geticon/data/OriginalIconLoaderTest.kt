@@ -23,14 +23,17 @@ import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.util.DisplayMetrics.DENSITY_XXXHIGH
 import androidx.core.graphics.drawable.toBitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.R
+import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -76,6 +79,60 @@ class OriginalIconLoaderTest {
                 ): Drawable? = null
             }
         loader.load(empty, commonutilsR.drawable.ic_launcher) shouldBe null
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun keepsTheSizeOfACenteredPictureOnALowDensity() = assertCenteredPicture()
+
+    @Test
+    @Config(sdk = [26], qualifiers = "hdpi")
+    fun keepsTheSizeOfACenteredPictureOnALowDensityOnAndroid8() = assertCenteredPicture()
+
+    @Test
+    @Config(qualifiers = "420dpi")
+    fun keepsTheSizeOfACenteredPictureOnAHighDensity() = assertCenteredPicture()
+
+    /** The picture is 54 dp wide in the middle of the visible 72 dp, so it goes from 9 to 63. */
+    private fun assertCenteredPicture() {
+        mapOf(
+            "bitmap" to R.drawable.test_icon_centered_bitmap,
+            "layer-list" to R.drawable.test_icon_centered_item,
+        ).forEach { (name, iconId) ->
+            withClue(name) {
+                val icon = loaded(iconId)
+                val artwork = LayeredArtwork(icon.drawable as AdaptiveIconDrawable, icon.themedLayer, icon.density)
+                val style = IconStyle(ICON_SIZE, maskEnabled = false, colorEnabled = false, foregroundColor = 0, backgroundColor = 0)
+                val bitmap = artwork.draw(style)
+                listOf(LEFT_OF_PICTURE, PICTURE_START, MIDDLE, PICTURE_END, RIGHT_OF_PICTURE).map { bitmap.getPixel(it, MIDDLE) } shouldBe
+                    listOf(Color.WHITE, Color.BLUE, Color.BLUE, Color.BLUE, Color.WHITE)
+            }
+        }
+    }
+
+    private fun loaded(iconId: Int): LoadedIcon {
+        val applicationInfo = ApplicationInfo(context.applicationInfo).apply { packageName = "com.example.icon" }
+        return loader.load(applicationInfo.apply { icon = iconId }).shouldNotBeNull()
+    }
+
+    @Test
+    fun readsAnotherApkOnTheHighestDensity() = assertAnotherApk()
+
+    @Test
+    @Config(sdk = [30])
+    fun readsAnotherApkOnTheHighestDensityBelowAndroid12() = assertAnotherApk()
+
+    private fun assertAnotherApk() {
+        val apk = File(context.applicationInfo.sourceDir).copyTo(File(context.cacheDir, "other.apk"))
+        val applicationInfo =
+            ApplicationInfo(context.applicationInfo).apply {
+                sourceDir = apk.path
+                publicSourceDir = apk.path
+            }
+        loader.resourcesOf(applicationInfo).displayMetrics.densityDpi shouldBe DENSITY_XXXHIGH
+        val icon = loader.load(applicationInfo).shouldNotBeNull()
+        icon.drawable.shouldBeInstanceOf<AdaptiveIconDrawable>()
+        icon.density shouldBe HIGHEST_DENSITY
     }
 
     @Test
@@ -132,5 +189,12 @@ class OriginalIconLoaderTest {
 
     private companion object {
         const val SIZE = 100
+        const val HIGHEST_DENSITY = 4f
+        const val ICON_SIZE = 72
+        const val LEFT_OF_PICTURE = 4
+        const val PICTURE_START = 12
+        const val MIDDLE = 36
+        const val PICTURE_END = 60
+        const val RIGHT_OF_PICTURE = 68
     }
 }

@@ -19,11 +19,13 @@ package de.lemke.geticon.data
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.res.AssetManager
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.content.res.XmlResourceParser
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build.VERSION.SDK_INT
+import android.os.Build.VERSION_CODES.S
 import android.os.Build.VERSION_CODES.TIRAMISU
 import android.util.DisplayMetrics.DENSITY_XXXHIGH
 import android.util.Log
@@ -33,9 +35,13 @@ import java.io.IOException
 import javax.inject.Inject
 import org.xmlpull.v1.XmlPullParser
 
-/** An app icon and its layer for themed icons, which the platform itself reads only from Android 13. */
+/**
+ * An app icon and its layer for themed icons, which the platform itself reads only from Android 13. [density] is the screen
+ * density that its bitmaps and margins are measured in.
+ */
 internal class LoadedIcon(
     val drawable: Drawable,
+    val density: Float,
     val themedLayer: Drawable? = drawable.platformThemedLayer(),
 )
 
@@ -48,9 +54,23 @@ class OriginalIconLoader @Inject constructor(
     /** Loads the original icon of [applicationInfo], or returns null when the app has none that loads. */
     internal fun load(applicationInfo: ApplicationInfo): LoadedIcon? =
         runCatching {
-            val resources = context.packageManager.getResourcesForApplication(applicationInfo)
+            val resources = resourcesOf(applicationInfo)
             load(resources, iconId(applicationInfo, resources))
         }.onFailure { Log.w(TAG, "No original icon for ${applicationInfo.packageName}", it) }.getOrNull()
+
+    /**
+     * The resources of [applicationInfo] on a screen with the highest density. A higher density for the bitmaps alone does not fit
+     * the margins and the gravity in an icon, which keep the density of the screen.
+     */
+    internal fun resourcesOf(applicationInfo: ApplicationInfo): Resources {
+        val configuration = Configuration(context.resources.configuration).apply { densityDpi = DENSITY_XXXHIGH }
+        val packageManager = context.packageManager
+        return when {
+            applicationInfo.sourceDir == context.applicationInfo.sourceDir -> context.createConfigurationContext(configuration).resources
+            SDK_INT >= S -> packageManager.getResourcesForApplication(applicationInfo, configuration)
+            else -> packageManager.getResourcesForApplication(applicationInfo).run { Resources(assets, displayMetrics, configuration) }
+        }
+    }
 
     /** Returns the icon the manifest names; [ApplicationInfo.icon] holds the round icon on phones with round icons. */
     internal fun iconId(
@@ -68,8 +88,9 @@ class OriginalIconLoader @Inject constructor(
         iconId: Int,
     ): LoadedIcon? {
         val drawable = resources.getDrawableForDensity(iconId, DENSITY_XXXHIGH, null) ?: return null
+        val density = resources.displayMetrics.density
         val readsThemedLayer = SDK_INT < TIRAMISU && drawable is AdaptiveIconDrawable
-        return if (readsThemedLayer) LoadedIcon(drawable, resources.themedLayerOf(iconId)) else LoadedIcon(drawable)
+        return if (readsThemedLayer) LoadedIcon(drawable, density, resources.themedLayerOf(iconId)) else LoadedIcon(drawable, density)
     }
 
     /** The manifests of all packages behind these assets: the framework, its overlays, the app and its splits. */
