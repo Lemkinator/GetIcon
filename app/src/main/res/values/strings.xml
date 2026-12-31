@@ -40,7 +40,12 @@
     <string name="size_blurry_above">%1$d × %1$d px · blurry above %2$d px</string>
 
     <string name="color">Color</string>
-    <string name="masked">Masked</string>
+    <string name="shape">Shape</string>
+    <string name="shape_phone">Phone shape</string>
+    <string name="shape_circle">Circle</string>
+    <string name="shape_rounded">Rounded square</string>
+    <string name="shape_square">Square</string>
+    <string name="shape_squircle">Squircle</string>
     <string name="search_apps">Search Apps</string>
     <string name="error_app_not_found">App not found</string>
     <string name="error_no_valid_file_selected">No valid file selected</string>

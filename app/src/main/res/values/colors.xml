@@ -17,4 +17,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <color name="primary_color" tools:ignore="UnusedResources">#94517F</color>
     <color name="primary_color_themed" tools:ignore="UnusedResources">@color/primary_color</color>
+    <color name="icon_shape">#D5D2D9</color>
+    <color name="color_circle_ring">#999999</color>
 </resources>

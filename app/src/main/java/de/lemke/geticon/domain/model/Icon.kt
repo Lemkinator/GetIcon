@@ -16,15 +16,28 @@
 
 package de.lemke.geticon.domain.model
 
+/** The outline of an icon. [key] stands in the settings, [fileSuffix] in the name of an exported file. */
+enum class IconShape(
+    val key: String,
+    val fileSuffix: String,
+) {
+    /** The shape this phone gives to all icons. */
+    PHONE("phone", "mask"),
+    CIRCLE("circle", "circle"),
+    ROUNDED("rounded", "rounded"),
+    SQUARE("square", "default"),
+    SQUIRCLE("squircle", "squircle"),
+}
+
 data class IconStyle(
     val size: Int,
-    val maskEnabled: Boolean,
+    val shape: IconShape,
     val colorEnabled: Boolean,
     val foregroundColor: Int,
     val backgroundColor: Int,
 )
 
-/** What an app icon supports: a mask needs an adaptive or tray-masked icon, a tint needs adaptive layers. */
+/** What an app icon supports: a shape needs an adaptive or tray-masked icon, a tint needs adaptive layers. */
 enum class IconKind(
     val canMask: Boolean,
     val canTint: Boolean,

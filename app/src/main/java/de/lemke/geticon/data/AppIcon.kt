@@ -17,10 +17,14 @@
 package de.lemke.geticon.data
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.Drawable
-import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -34,7 +38,7 @@ interface AppIcon {
     /** The largest size at which the icon stays sharp in [style], or null when it is sharp at every size. */
     fun sharpUpTo(style: IconStyle): Int?
 
-    /** Draws the icon in [style] for the screen; the size of [style] plays no part. */
+    /** Draws the icon in [style] for the screen, on a checkerboard where it is transparent; the size of [style] plays no part. */
     suspend fun preview(style: IconStyle): Bitmap
 
     /** Draws the icon in [style] at its size. */
@@ -53,18 +57,43 @@ internal class DefaultAppIcon(
 
     override fun sharpUpTo(style: IconStyle): Int? = artwork.sharpUpTo(style)
 
-    override suspend fun preview(style: IconStyle): Bitmap = render(style.copy(size = previewSize))
+    override suspend fun preview(style: IconStyle): Bitmap = drawSafely(style.copy(size = previewSize), showsTransparency = true)
 
-    override suspend fun render(style: IconStyle): Bitmap = withContext(dispatcher) { mutex.withLock { drawSmoothly(style) } }
+    override suspend fun render(style: IconStyle): Bitmap = drawSafely(style, showsTransparency = false)
+
+    private suspend fun drawSafely(
+        style: IconStyle,
+        showsTransparency: Boolean,
+    ): Bitmap = withContext(dispatcher) { mutex.withLock { drawSmoothly(style, showsTransparency) } }
 
     /** Draws a small size larger and halves it: one large step down skips pixels of the bitmaps, which leaves hard edges. */
-    private fun drawSmoothly(style: IconStyle): Bitmap {
+    private fun drawSmoothly(
+        style: IconStyle,
+        showsTransparency: Boolean,
+    ): Bitmap {
         var size = style.size
         val detailedSize = artwork.detailedSize(style)
         while (size < detailedSize) size *= 2
-        var bitmap = artwork.draw(style.copy(size = size))
+        var bitmap = draw(style.copy(size = size), showsTransparency)
         while (bitmap.width > style.size) bitmap = bitmap.scale(bitmap.width / 2, bitmap.height / 2)
         return bitmap
+    }
+
+    private fun draw(
+        style: IconStyle,
+        showsTransparency: Boolean,
+    ): Bitmap =
+        createBitmap(style.size, style.size).applyCanvas {
+            if (artwork.kind == IconKind.ADAPTIVE) clipPath(style.shape.outline(style.size))
+            // One layer for everything: the clip smooths the edge of each drawing, so the edges of several add up.
+            saveLayer(null, null)
+            if (showsTransparency) drawPaint(Paint().apply { shader = checkerboardShader(style.size / CHECKERBOARD_CELLS) })
+            artwork.draw(this, style)
+            restore()
+        }
+
+    private companion object {
+        const val CHECKERBOARD_CELLS = 24
     }
 }
 
@@ -80,7 +109,11 @@ internal sealed interface IconArtwork {
 
     fun sharpUpTo(style: IconStyle): Int?
 
-    fun draw(style: IconStyle): Bitmap
+    /** Draws the icon in [style] as a full square at the size of [style]. */
+    fun draw(
+        canvas: Canvas,
+        style: IconStyle,
+    )
 }
 
 /** An icon without layers, and its version in the shape of the icon tray if the phone has one. */
@@ -95,9 +128,23 @@ internal class FlatArtwork(
 
     override fun detailedSize(style: IconStyle): Int = minOf(FULL_DETAIL_SIZE, sharpUpTo(style) ?: FULL_DETAIL_SIZE)
 
-    override fun sharpUpTo(style: IconStyle): Int? = if (style.maskEnabled && trayIcon != null) trayIconSharpUpTo else sharpUpTo
+    override fun sharpUpTo(style: IconStyle): Int? =
+        if (style.shape == IconShape.SQUARE ||
+            trayIcon == null
+        ) {
+            sharpUpTo
+        } else {
+            trayIconSharpUpTo
+        }
 
-    override fun draw(style: IconStyle): Bitmap = (trayIcon?.takeIf { style.maskEnabled } ?: drawable).toBitmap(style.size, style.size)
+    override fun draw(
+        canvas: Canvas,
+        style: IconStyle,
+    ) {
+        val icon = trayIcon?.takeIf { style.shape != IconShape.SQUARE } ?: drawable
+        icon.setBounds(0, 0, style.size, style.size)
+        icon.draw(canvas)
+    }
 
     private fun Drawable.sharpUpTo(): Int? {
         setBounds(0, 0, MEASURED_SIDE, MEASURED_SIDE)

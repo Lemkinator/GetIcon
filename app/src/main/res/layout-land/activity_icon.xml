@@ -56,13 +56,13 @@
             android:id="@+id/sidePanel"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
+            android:layout_weight="@dimen/icon_panel_weight"
             android:fillViewport="true">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="bottom"
+                android:gravity="center_vertical"
                 android:orientation="vertical">
 
                 <de.lemke.geticon.ui.widget.PanelCard

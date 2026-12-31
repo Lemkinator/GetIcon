@@ -36,6 +36,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.App
 import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
 import io.kotest.matchers.ints.shouldBeInRange
@@ -106,10 +107,55 @@ class DefaultIconRendererTest {
         val result =
             renderer.render(
                 app { AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.BLUE)) },
-                plain(maskEnabled = true),
+                plain(shape = IconShape.PHONE),
             )
         result.bitmap.centerPixel() shouldBe Color.BLUE
         result.bitmap.getPixel(0, 0) shouldBe Color.TRANSPARENT
+    }
+
+    @Test
+    fun `clips an adaptive icon to the chosen shape`() {
+        val icon = app { AdaptiveIconDrawable(ColorDrawable(Color.RED), null) }
+
+        fun draw(shape: IconShape) = renderer.render(icon, plain(size = 100, shape = shape)).bitmap
+        draw(IconShape.CIRCLE).run {
+            getPixel(10, 10) shouldBe Color.TRANSPARENT
+            getPixel(50, 2) shouldBe Color.RED
+        }
+        draw(IconShape.ROUNDED).run {
+            getPixel(2, 2) shouldBe Color.TRANSPARENT
+            getPixel(10, 10) shouldBe Color.RED
+        }
+        draw(IconShape.SQUIRCLE).run {
+            getPixel(4, 4) shouldBe Color.TRANSPARENT
+            getPixel(14, 14) shouldBe Color.RED
+        }
+        draw(IconShape.SQUARE).getPixel(0, 0) shouldBe Color.RED
+    }
+
+    @Test
+    fun `offers its own shape first`() {
+        renderer.shapes.first() shouldBe IconShape.PHONE
+    }
+
+    @Test
+    fun `shows a checkerboard behind transparent parts of the preview only`() {
+        val icon = load(app { glyphIcon() })
+        val style = filled(backgroundColor = Color.TRANSPARENT, shape = IconShape.PHONE)
+        runBlocking {
+            val preview = icon.preview(style)
+            preview.centerPixel() shouldBe Color.GREEN
+            preview.getPixel(0, 0) shouldBe Color.TRANSPARENT
+            (60 until 180 step 30).map { preview.getPixel(it, preview.height / 2) }.toSet() shouldBe setOf(Color.WHITE, 0xFFD9D9D9.toInt())
+            icon.render(style).getPixel(10, 32) shouldBe Color.TRANSPARENT
+        }
+    }
+
+    @Test
+    fun `keeps the checkerboard away from the edge of an opaque icon`() {
+        val icon = load(app { glyphIcon() })
+        val style = plain(size = 725, shape = IconShape.CIRCLE)
+        runBlocking { icon.preview(style).sameAs(icon.render(style)) shouldBe true }
     }
 
     @Test
@@ -156,7 +202,7 @@ class DefaultIconRendererTest {
     fun `colors the mark in the background of an icon without foreground`() {
         val background = LayerDrawable(arrayOf(ColorDrawable(Color.WHITE), InsetDrawable(ColorDrawable(Color.RED), 0.35f)))
         for (size in listOf(64, 1024)) {
-            val style = tinted().copy(size = size, maskEnabled = true)
+            val style = tinted().copy(size = size, shape = IconShape.PHONE)
             val bitmap = renderer.render(app { AdaptiveIconDrawable(background, null) }, style).bitmap
             withClue("size $size") {
                 bitmap.centerPixel() shouldBe Color.GREEN
@@ -212,7 +258,7 @@ class DefaultIconRendererTest {
 
     @Test
     fun `fills the background color only inside the icon mask`() {
-        val result = renderer.render(app { glyphIcon() }, filled(backgroundColor = Color.MAGENTA, maskEnabled = true))
+        val result = renderer.render(app { glyphIcon() }, filled(backgroundColor = Color.MAGENTA, shape = IconShape.PHONE))
         result.bitmap.getPixel(0, 0) shouldBe Color.TRANSPARENT
         result.bitmap.getPixel(10, 32) shouldBe Color.MAGENTA
         result.bitmap.centerPixel() shouldBe Color.GREEN
@@ -261,7 +307,7 @@ class DefaultIconRendererTest {
 
     @Test
     fun `colors a glyph layer that ignores tints only inside the icon mask`() {
-        val result = renderer.render(app { untintableGlyphIcon() }, filled(backgroundColor = Color.MAGENTA, maskEnabled = true))
+        val result = renderer.render(app { untintableGlyphIcon() }, filled(backgroundColor = Color.MAGENTA, shape = IconShape.PHONE))
         result.bitmap.centerPixel() shouldBe Color.GREEN
         result.bitmap.getPixel(0, 0) shouldBe Color.TRANSPARENT
     }
@@ -276,7 +322,7 @@ class DefaultIconRendererTest {
 
     @Test
     fun `draws the foreground of an adaptive icon without background`() {
-        val result = renderer.render(app { AdaptiveIconDrawable(null, ColorDrawable(Color.BLUE)) }, plain(maskEnabled = true))
+        val result = renderer.render(app { AdaptiveIconDrawable(null, ColorDrawable(Color.BLUE)) }, plain(shape = IconShape.PHONE))
         result.kind shouldBe IconKind.ADAPTIVE
         result.bitmap.centerPixel() shouldBe Color.BLUE
     }
@@ -290,7 +336,7 @@ class DefaultIconRendererTest {
 
     @Test
     fun `draws a legacy icon unmasked when no tray icon exists`() {
-        val result = renderer.render(app { ColorDrawable(Color.RED) }, plain(maskEnabled = true))
+        val result = renderer.render(app { ColorDrawable(Color.RED) }, plain(shape = IconShape.PHONE))
         result.kind shouldBe IconKind.LEGACY
         result.bitmap.getPixel(0, 0) shouldBe Color.RED
     }
@@ -303,7 +349,7 @@ class DefaultIconRendererTest {
                 SeslApplicationPackageManagerReflector.semGetApplicationIconForIconTray(any(), any(), any())
             } returns ColorDrawable(Color.GREEN)
             val maskable = app { ColorDrawable(Color.RED) }
-            renderer.render(maskable, plain(maskEnabled = true)).run {
+            renderer.render(maskable, plain(shape = IconShape.PHONE)).run {
                 kind shouldBe IconKind.MASKABLE
                 bitmap.getPixel(0, 0) shouldBe Color.GREEN
             }
@@ -312,7 +358,7 @@ class DefaultIconRendererTest {
                 SeslApplicationPackageManagerReflector.semGetApplicationIconForIconTray(any(), any(), any())
             } returns bitmap(216)
             load(app { bitmap(192) }).run {
-                sharpUpTo(plain(maskEnabled = true)) shouldBe 216
+                sharpUpTo(plain(shape = IconShape.PHONE)) shouldBe 216
                 sharpUpTo(plain()) shouldBe 192
             }
         } finally {
@@ -364,7 +410,7 @@ class DefaultIconRendererTest {
     @Test
     fun `draws the same pixels for a preview and a render at the same time as one after the other`() {
         val icon = load(app { glyphIcon() })
-        val style = filled(backgroundColor = Color.MAGENTA, maskEnabled = true)
+        val style = filled(backgroundColor = Color.MAGENTA, shape = IconShape.PHONE)
         runBlocking {
             val preview = icon.preview(style)
             val render = icon.render(style)
@@ -473,7 +519,7 @@ class DefaultIconRendererTest {
 
     @Test
     fun `a legacy icon is sharp up to the width of its bitmap`() {
-        load(app { bitmap(192) }).sharpUpTo(plain(maskEnabled = true)) shouldBe 192
+        load(app { bitmap(192) }).sharpUpTo(plain(shape = IconShape.PHONE)) shouldBe 192
     }
 
     @Test
@@ -528,17 +574,17 @@ class DefaultIconRendererTest {
 
     private fun plain(
         size: Int = 64,
-        maskEnabled: Boolean = false,
-    ) = IconStyle(size, maskEnabled, colorEnabled = false, foregroundColor = Color.GREEN, backgroundColor = Color.YELLOW)
+        shape: IconShape = IconShape.SQUARE,
+    ) = IconStyle(size, shape, colorEnabled = false, foregroundColor = Color.GREEN, backgroundColor = Color.YELLOW)
 
     private fun tinted() =
-        IconStyle(64, maskEnabled = false, colorEnabled = true, foregroundColor = Color.GREEN, backgroundColor = Color.YELLOW)
+        IconStyle(64, IconShape.SQUARE, colorEnabled = true, foregroundColor = Color.GREEN, backgroundColor = Color.YELLOW)
 
     private fun filled(
         backgroundColor: Int,
-        maskEnabled: Boolean = false,
+        shape: IconShape = IconShape.SQUARE,
         foregroundColor: Int = Color.GREEN,
-    ) = IconStyle(64, maskEnabled, colorEnabled = true, foregroundColor = foregroundColor, backgroundColor = backgroundColor)
+    ) = IconStyle(64, shape, colorEnabled = true, foregroundColor = foregroundColor, backgroundColor = backgroundColor)
 
     private fun glyphIcon() = AdaptiveIconDrawable(UntintableColor(Color.RED), InsetDrawable(ColorDrawable(Color.BLUE), 0.35f))
 

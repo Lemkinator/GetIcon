@@ -18,6 +18,7 @@ package de.lemke.geticon.data
 
 import android.app.Application
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.commonutils.data.assertDelegatedKeys
 import de.lemke.commonutils.freshTestPreferences
@@ -26,6 +27,7 @@ import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_FOREGROUND_COLOR
 import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
+import de.lemke.geticon.domain.model.IconShape
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
@@ -56,7 +58,7 @@ class UserSettingsTest {
     @Test
     fun `defaults on fresh store`() {
         settings.iconSize shouldBe DEFAULT_ICON_SIZE
-        settings.maskEnabled.shouldBeTrue()
+        settings.iconShape shouldBe IconShape.PHONE
         settings.colorEnabled.shouldBeFalse()
         settings.recentForegroundColors shouldBe listOf(DEFAULT_FOREGROUND_COLOR)
         settings.recentBackgroundColors shouldBe listOf(DEFAULT_BACKGROUND_COLOR)
@@ -116,9 +118,26 @@ class UserSettingsTest {
         }
 
     @Test
-    fun `maskEnabled round-trips false`() {
-        settings.maskEnabled = false
-        reload().maskEnabled.shouldBeFalse()
+    fun `iconShape round-trips every shape`() {
+        IconShape.entries.forEach { shape ->
+            settings.iconShape = shape
+            reload().iconShape shouldBe shape
+        }
+        prefs.getString("iconShape", null) shouldBe "squircle"
+    }
+
+    @Test
+    fun `iconShape follows the old mask choice until a known shape is stored`() {
+        prefs.edit { putBoolean("maskEnabled", false) }
+        settings.iconShape shouldBe IconShape.SQUARE
+        prefs.edit { putString("iconShape", "nonsense") }
+        settings.iconShape shouldBe IconShape.SQUARE
+        prefs.edit { putBoolean("maskEnabled", true) }
+        settings.iconShape shouldBe IconShape.PHONE
+        prefs.edit { putString("iconShape", "circle") }
+        settings.iconShape shouldBe IconShape.CIRCLE
+        prefs.edit { putBoolean("maskEnabled", false) }
+        settings.iconShape shouldBe IconShape.CIRCLE
     }
 
     @Test
@@ -159,7 +178,7 @@ class UserSettingsTest {
     fun `delegated keys are pinned`() {
         assertDelegatedKeys(
             UserSettings::class.java,
-            setOf("iconSize", "maskEnabled", "colorEnabled", "recentForegroundColors", "recentBackgroundColors"),
+            setOf("iconSize", "iconShape", "maskEnabled", "colorEnabled", "recentForegroundColors", "recentBackgroundColors"),
         )
     }
 }

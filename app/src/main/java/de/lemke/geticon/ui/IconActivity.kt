@@ -44,6 +44,7 @@ import de.lemke.commonutils.ui.utils.singleLaunchMenuItem
 import de.lemke.commonutils.ui.utils.toast
 import de.lemke.geticon.R
 import de.lemke.geticon.databinding.ActivityIconBinding
+import de.lemke.geticon.domain.model.IconShape
 import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
 import dev.oneuiproject.oneui.ktx.dpToPx
 import dev.oneuiproject.oneui.ktx.hideSoftInput
@@ -61,6 +62,7 @@ class IconActivity : AbsFloatingScrollActivity() {
     private val picture get() = binding.pictureGroup
     private val viewModel: IconViewModel by viewModels()
     private lateinit var panel: IconPanelBinder
+    private lateinit var pictureGlide: PictureGlide
     private var navigationBarInset = 0
     private var suggestViewSet = false
 
@@ -69,7 +71,7 @@ class IconActivity : AbsFloatingScrollActivity() {
 
     private val panelListener =
         object : IconPanelListener {
-            override fun onMaskChanged(enabled: Boolean) = viewModel.onMaskChanged(enabled)
+            override fun onShapeSelected(shape: IconShape) = viewModel.onShapeSelected(shape)
 
             override fun onColorChanged(enabled: Boolean) = viewModel.onColorChanged(enabled)
 
@@ -80,6 +82,8 @@ class IconActivity : AbsFloatingScrollActivity() {
             override fun onBackgroundColorClicked() = showColorPicker(isBackground = true)
 
             override fun onForegroundColorClicked() = showColorPicker(isBackground = false)
+
+            override fun onRowsChanged() = pictureGlide.expectMove()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -145,8 +149,12 @@ class IconActivity : AbsFloatingScrollActivity() {
 
     /** Keeps the picture group free above the floating panel, whose rows scroll then. Returns whether the limit changed. */
     private fun limitPanelHeight(): Boolean {
-        val space =
-            binding.preview.height - navigationBarInset - binding.pictureGroup.root.height - SPACE_AROUND_PICTURE_DP.dpToPx(resources)
+        val toolbarHeight =
+            binding.root.appBarLayout
+                .seslGetCollapsedHeight()
+                .toInt()
+        val pageHeight = binding.root.height - toolbarHeight - navigationBarInset
+        val space = pageHeight - picture.root.height - SPACE_AROUND_PICTURE_DP.dpToPx(resources)
         val maxHeight =
             if (binding.panelScroll ==
                 null
@@ -163,6 +171,7 @@ class IconActivity : AbsFloatingScrollActivity() {
     private fun initViews() {
         updatePictureSide()
         panel = IconPanelBinder(binding.panel, panelListener)
+        pictureGlide = PictureGlide(picture.root)
         picture.icon.setOnLongClickListener { copyIcon() }
         binding.sidePanel?.isNestedScrollingEnabled = false
         binding.panelScroll?.isNestedScrollingEnabled = false
@@ -193,7 +202,7 @@ class IconActivity : AbsFloatingScrollActivity() {
             picture.icon.setImageBitmap(it)
             picture.sizeInfo.text = sizeInfo(state.style.size, state.blurryAbove)
         }
-        panel.render(IconPanelState(state.style, state.kind))
+        panel.render(IconPanelState(state.shapes, state.style, state.kind))
         if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true

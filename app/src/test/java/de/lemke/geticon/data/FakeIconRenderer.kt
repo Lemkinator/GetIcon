@@ -19,6 +19,7 @@ package de.lemke.geticon.data
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import kotlinx.coroutines.CompletableDeferred
 
@@ -29,6 +30,7 @@ import kotlinx.coroutines.CompletableDeferred
 internal class FakeIconRenderer(
     val icon: FakeAppIcon,
 ) : IconRenderer {
+    override var shapes: List<IconShape> = IconShape.entries
     var label: String = "Example App"
     var failure: Throwable? = null
     var gate: CompletableDeferred<Unit>? = null

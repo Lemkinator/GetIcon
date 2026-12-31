@@ -16,25 +16,37 @@
 
 package de.lemke.geticon.ui
 
-import de.lemke.commonutils.ui.utils.bindColorSwatch
+import android.animation.ValueAnimator
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.PathShape
+import android.view.View
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.view.isVisible
 import de.lemke.commonutils.ui.utils.onSingleLaunchClick
+import de.lemke.geticon.R
+import de.lemke.geticon.data.OUTLINE_SIDE
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
+import de.lemke.geticon.data.outline
 import de.lemke.geticon.databinding.ViewIconPanelBinding
 import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
+import de.lemke.geticon.ui.widget.PictureChoice
 import dev.oneuiproject.oneui.ktx.onProgressChanged
 import java.util.Locale
 
 /** What the icon panel shows. */
 data class IconPanelState(
+    val shapes: List<IconShape>,
     val style: IconStyle,
     val kind: IconKind,
 )
 
 /** Receives what the user changes in the icon panel. */
 interface IconPanelListener {
-    fun onMaskChanged(enabled: Boolean)
+    fun onShapeSelected(shape: IconShape)
 
     fun onColorChanged(enabled: Boolean)
 
@@ -46,6 +58,9 @@ interface IconPanelListener {
     fun onBackgroundColorClicked()
 
     fun onForegroundColorClicked()
+
+    /** A row came or went, which can change the height of the panel. */
+    fun onRowsChanged()
 }
 
 /** Shows an [IconPanelState] in the controls of the icon panel and reports their changes to [listener]. */
@@ -53,11 +68,23 @@ internal class IconPanelBinder(
     private val panel: ViewIconPanelBinding,
     private val listener: IconPanelListener,
 ) {
+    private val context = panel.root.context
+    private var shapes: List<IconShape> = emptyList()
     private var isRendering = false
 
+    private val IconShape.nameId: Int
+        get() =
+            when (this) {
+                IconShape.PHONE -> R.string.shape_phone
+                IconShape.CIRCLE -> R.string.shape_circle
+                IconShape.ROUNDED -> R.string.shape_rounded
+                IconShape.SQUARE -> R.string.shape_square
+                IconShape.SQUIRCLE -> R.string.shape_squircle
+            }
+
     init {
-        panel.maskedCheckbox.setOnCheckedChangeListener { _, isChecked -> if (!isRendering) listener.onMaskChanged(isChecked) }
-        panel.colorCheckbox.setOnCheckedChangeListener { _, isChecked -> if (!isRendering) listener.onColorChanged(isChecked) }
+        panel.shapeRow.onSelected = { listener.onShapeSelected(shapes[it]) }
+        panel.colorSwitch.setOnCheckedChangeListener { _, isChecked -> if (!isRendering) listener.onColorChanged(isChecked) }
         panel.sizeEdittext.setOnEditorActionListener { _, _, _ ->
             submitSize()
             listener.onSizeSubmitted()
@@ -72,17 +99,47 @@ internal class IconPanelBinder(
 
     fun render(state: IconPanelState) {
         val style = state.style
+        val showsColors = style.colorEnabled && state.kind.canTint
+        renderShapes(state)
         isRendering = true
-        panel.maskedCheckbox.isChecked = style.maskEnabled && state.kind.canMask
-        panel.maskedCheckbox.isEnabled = state.kind.canMask
-        panel.colorCheckbox.isChecked = style.colorEnabled && state.kind.canTint
-        panel.colorCheckbox.isEnabled = state.kind.canTint
+        panel.colorSwitch.isChecked = showsColors
+        panel.colorSwitch.isEnabled = state.kind.canTint
         if (panel.sizeSeekbar.progress != style.size) panel.sizeSeekbar.progress = style.size
         if (enteredSize() != style.size) panel.sizeEdittext.setText(style.size.formatted())
         isRendering = false
-        val colorButtonsEnabled = state.kind.canTint && style.colorEnabled
-        panel.colorButtonBackground.bindColorSwatch(style.backgroundColor, colorButtonsEnabled)
-        panel.colorButtonForeground.bindColorSwatch(style.foregroundColor, colorButtonsEnabled)
+        showRow(panel.colorButtons, showsColors)
+        panel.colorButtonBackground.setCompoundDrawablesRelative(context.colorCircle(style.backgroundColor), null, null, null)
+        panel.colorButtonForeground.setCompoundDrawablesRelative(context.colorCircle(style.foregroundColor), null, null, null)
+    }
+
+    private fun renderShapes(state: IconPanelState) {
+        if (shapes != state.shapes) {
+            shapes = state.shapes
+            panel.shapeRow.setChoices(shapes.map { PictureChoice(shapePicture(it), context.getString(it.nameId)) })
+        }
+        panel.shapeRow.selectedIndex = shapes.indexOf(state.style.shape)
+        panel.shapeRow.isEnabled = state.kind.canMask
+    }
+
+    private fun shapePicture(shape: IconShape): Drawable =
+        ShapeDrawable(PathShape(shape.outline(), OUTLINE_SIDE.toFloat(), OUTLINE_SIDE.toFloat())).apply {
+            intrinsicWidth = OUTLINE_SIDE
+            intrinsicHeight = OUTLINE_SIDE
+            setTintList(AppCompatResources.getColorStateList(context, R.color.icon_shape_picture))
+        }
+
+    private fun showRow(
+        row: View,
+        isShown: Boolean,
+    ) {
+        if (row.isVisible == isShown) return
+        row.isVisible = isShown
+        if (!panel.root.isLaidOut || !ValueAnimator.areAnimatorsEnabled()) return
+        listener.onRowsChanged()
+        if (isShown) {
+            row.alpha = 0f
+            row.animate().alpha(1f).setDuration(FADE_MS)
+        }
     }
 
     private fun submitSize() {
@@ -102,4 +159,8 @@ internal class IconPanelBinder(
             .toIntOrNull()
 
     private fun Int.formatted(): String = "%d".format(Locale.getDefault(), this)
+
+    private companion object {
+        const val FADE_MS = 200L
+    }
 }

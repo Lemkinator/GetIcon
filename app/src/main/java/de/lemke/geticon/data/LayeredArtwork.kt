@@ -39,7 +39,6 @@ internal class LayeredArtwork(
 ) : IconArtwork {
     private val side = (VISIBLE_SIDE_DP * density).roundToInt()
     private val layerBounds = layerBoundsAround(side / 2, side * LAYER_DP / VISIBLE_SIDE_DP / 2)
-    private val mask = icon.apply { setBounds(0, 0, side, side) }.iconMask
     private val background = (icon.background ?: Color.TRANSPARENT.toDrawable()).placed()
     private val foreground = (icon.foreground ?: Color.TRANSPARENT.toDrawable()).placed()
     private val mark = (themedLayer ?: foreground).placed().withoutTint()
@@ -56,21 +55,22 @@ internal class LayeredArtwork(
 
     override fun sharpUpTo(style: IconStyle): Int? = if (style.colorEnabled) markSharpUpTo else pictureSharpUpTo
 
-    override fun draw(style: IconStyle): Bitmap =
-        createBitmap(style.size, style.size).applyCanvas {
-            scaleToSize(style.size)
-            if (style.maskEnabled) clipPath(mask)
-            if (style.colorEnabled) {
-                drawColor(style.backgroundColor)
-                when (tones) {
-                    IconTones.Themed, IconTones.Plain -> drawMark(style.foregroundColor)
-                    is IconTones.OfPixels -> drawBitmap(tones.markBitmap(style), null, Rect(0, 0, side, side), null)
-                }
-            } else {
-                background.draw(this)
-                foreground.draw(this)
+    override fun draw(
+        canvas: Canvas,
+        style: IconStyle,
+    ) {
+        canvas.scaleToSize(style.size)
+        if (style.colorEnabled) {
+            canvas.drawColor(style.backgroundColor)
+            when (tones) {
+                IconTones.Themed, IconTones.Plain -> canvas.drawMark(style.foregroundColor)
+                is IconTones.OfPixels -> canvas.drawBitmap(tones.markBitmap(style), null, Rect(0, 0, side, side), null)
             }
+        } else {
+            background.draw(canvas)
+            foreground.draw(canvas)
         }
+    }
 
     private fun Canvas.drawMark(color: Int) {
         saveLayer(null, null)

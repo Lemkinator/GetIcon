@@ -28,12 +28,16 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.reflect.app.SeslApplicationPackageManagerReflector.semGetApplicationIconForIconTray
 import dagger.hilt.android.qualifiers.ApplicationContext
 import de.lemke.commonutils.di.DefaultDispatcher
+import de.lemke.geticon.domain.model.IconShape
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 interface IconRenderer {
+    /** The shapes to offer on this phone, its own shape first. */
+    val shapes: List<IconShape>
+
     /** Loads the label of [applicationInfo], falling back to its package name. */
     fun label(applicationInfo: ApplicationInfo): String
 
@@ -46,6 +50,8 @@ class DefaultIconRenderer @Inject constructor(
     private val originalIconLoader: OriginalIconLoader,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
 ) : IconRenderer {
+    override val shapes: List<IconShape> by lazy { offeredShapes(IconShape.PHONE.outline()) }
+
     override fun label(applicationInfo: ApplicationInfo): String = applicationInfo.loadLabel(context.packageManager).toString()
 
     override suspend fun load(applicationInfo: ApplicationInfo): AppIcon =

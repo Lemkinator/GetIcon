@@ -37,5 +37,5 @@ object GenerateIconUseCase {
     private fun fileName(
         packageName: String,
         style: IconStyle,
-    ): String = "${packageName}_${if (style.maskEnabled) "mask" else "default"}${if (style.colorEnabled) "_mono" else ""}"
+    ): String = "${packageName}_${style.shape.fileSuffix}${if (style.colorEnabled) "_mono" else ""}"
 }

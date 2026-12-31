@@ -38,6 +38,7 @@ import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.ShouldSpec
@@ -72,7 +73,7 @@ class IconViewModelTest : ShouldSpec(
         val defaultStyle =
             IconStyle(
                 size = 512,
-                maskEnabled = true,
+                shape = IconShape.PHONE,
                 colorEnabled = false,
                 foregroundColor = -1,
                 backgroundColor = 0xFF0381FE.toInt(),
@@ -134,9 +135,9 @@ class IconViewModelTest : ShouldSpec(
                 verify(exactly = 0) { spyPreferences.getString(any(), any()) }
             }
 
-            should("onMaskChanged renders nothing when applicationInfo is null") {
+            should("onShapeSelected renders nothing when applicationInfo is null") {
                 val viewModel = buildViewModel(appInfo = null)
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 renderer.loaded shouldBe emptyList()
                 appIcon.previews shouldBe emptyList()
             }
@@ -194,15 +195,27 @@ class IconViewModelTest : ShouldSpec(
                 viewModel.state.value.appName shouldBe "Example"
                 viewModel.state.value.preview shouldBe null
                 viewModel.state.value.style shouldBe defaultStyle.copy(size = 192, colorEnabled = true)
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 renderer.gate?.complete(Unit)
-                viewModel.state.value.style shouldBe defaultStyle.copy(size = 192, colorEnabled = true, maskEnabled = false)
-                appIcon.previews shouldBe listOf(previewStyle.copy(colorEnabled = true, maskEnabled = false))
+                viewModel.state.value.style shouldBe defaultStyle.copy(size = 192, colorEnabled = true, shape = IconShape.SQUARE)
+                appIcon.previews shouldBe listOf(previewStyle.copy(colorEnabled = true, shape = IconShape.SQUARE))
+            }
+
+            should("offer the shapes of this phone") {
+                renderer.shapes = listOf(IconShape.PHONE, IconShape.SQUARE)
+                buildViewModel(appInfo).state.value.shapes shouldBe listOf(IconShape.PHONE, IconShape.SQUARE)
+            }
+
+            should("show the shape of the phone for a stored shape it does not offer, and keep the stored one") {
+                renderer.shapes = listOf(IconShape.PHONE, IconShape.SQUARE)
+                userSettings.iconShape = IconShape.CIRCLE
+                buildViewModel(appInfo).state.value.style shouldBe defaultStyle
+                userSettings.iconShape shouldBe IconShape.CIRCLE
             }
 
             should("load the icon once for several changes") {
                 val viewModel = buildViewModel(appInfo)
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 viewModel.onColorChanged(true)
                 viewModel.onForegroundColorChanged(0xFF00FF00.toInt())
                 renderer.loaded shouldBe listOf(appInfo)
@@ -238,7 +251,7 @@ class IconViewModelTest : ShouldSpec(
                 renderer.label = "Example"
                 val viewModel = buildViewModel(appInfo)
                 renderer.label = "Renamed"
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 renderer.labeled shouldBe listOf(appInfo)
                 viewModel.state.value.appName shouldBe "Example"
             }
@@ -253,11 +266,11 @@ class IconViewModelTest : ShouldSpec(
                 viewModel.state.value.recentBackgroundColors shouldBe defaultBackgroundColors
             }
 
-            should("onMaskChanged previews the icon unmasked") {
+            should("onShapeSelected previews the icon in the shape") {
                 val viewModel = buildViewModel(appInfo)
-                viewModel.onMaskChanged(false)
-                viewModel.state.value.style shouldBe defaultStyle.copy(maskEnabled = false)
-                appIcon.previews.last() shouldBe previewStyle.copy(maskEnabled = false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
+                viewModel.state.value.style shouldBe defaultStyle.copy(shape = IconShape.SQUARE)
+                appIcon.previews.last() shouldBe previewStyle.copy(shape = IconShape.SQUARE)
             }
 
             should("onColorChanged previews the icon tinted") {
@@ -320,10 +333,10 @@ class IconViewModelTest : ShouldSpec(
                 appIcon.previews.last() shouldBe previewStyle.copy(backgroundColor = newColor)
             }
 
-            should("onMaskChanged writes maskEnabled to userSettings") {
+            should("onShapeSelected writes the shape to userSettings") {
                 val viewModel = buildViewModel(appInfo)
-                viewModel.onMaskChanged(false)
-                userSettings.maskEnabled shouldBe false
+                viewModel.onShapeSelected(IconShape.SQUARE)
+                userSettings.iconShape shouldBe IconShape.SQUARE
             }
 
             should("onColorChanged writes colorEnabled to userSettings") {
@@ -383,7 +396,7 @@ class IconViewModelTest : ShouldSpec(
                     appIcon.failure = failure
                     viewModel.exit.test {
                         awaitItem() shouldBe IconExit.None
-                        viewModel.onMaskChanged(false)
+                        viewModel.onShapeSelected(IconShape.SQUARE)
                         awaitItem() shouldBe IconExit.GenerateFailed
                     }
                 }
@@ -429,7 +442,7 @@ class IconViewModelTest : ShouldSpec(
                 appIcon.failure = RuntimeException("crash")
                 val viewModel = buildViewModel(appInfo)
                 viewModel.onExitHandled(IconExit.GenerateFailed)
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 viewModel.exit.value shouldBe IconExit.GenerateFailed
             }
 

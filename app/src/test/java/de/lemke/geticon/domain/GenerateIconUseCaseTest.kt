@@ -19,6 +19,7 @@ package de.lemke.geticon.domain
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import de.lemke.geticon.data.FakeAppIcon
+import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ShouldSpec
@@ -30,7 +31,7 @@ class GenerateIconUseCaseTest : ShouldSpec(
     {
         val bitmap = mockk<Bitmap>()
         val app = ApplicationInfo().apply { packageName = "com.example.app" }
-        val style = IconStyle(size = 256, maskEnabled = true, colorEnabled = false, foregroundColor = -1, backgroundColor = -16547330)
+        val style = IconStyle(size = 256, shape = IconShape.PHONE, colorEnabled = false, foregroundColor = -1, backgroundColor = -16547330)
         val generateIcon = GenerateIconUseCase
 
         should("return the rendered icon with its export file name") {
@@ -39,15 +40,17 @@ class GenerateIconUseCaseTest : ShouldSpec(
             icon.renders shouldBe listOf(style)
         }
 
-        listOf(
-            Triple(true, false, "com.example.app_mask"),
-            Triple(false, false, "com.example.app_default"),
-            Triple(true, true, "com.example.app_mask_mono"),
-            Triple(false, true, "com.example.app_default_mono"),
-        ).forEach { (mask, color, fileName) ->
-            should("name the export file $fileName for mask=$mask color=$color") {
-                val icon = generateIcon(app, FakeAppIcon(bitmap), style.copy(maskEnabled = mask, colorEnabled = color))
-                icon.fileName shouldBe fileName
+        mapOf(
+            IconShape.PHONE to "mask",
+            IconShape.CIRCLE to "circle",
+            IconShape.ROUNDED to "rounded",
+            IconShape.SQUARE to "default",
+            IconShape.SQUIRCLE to "squircle",
+        ).forEach { (shape, suffix) ->
+            should("name the export file of the shape $shape with $suffix") {
+                val named = style.copy(shape = shape)
+                generateIcon(app, FakeAppIcon(bitmap), named).fileName shouldBe "com.example.app_$suffix"
+                generateIcon(app, FakeAppIcon(bitmap), named.copy(colorEnabled = true)).fileName shouldBe "com.example.app_${suffix}_mono"
             }
         }
 

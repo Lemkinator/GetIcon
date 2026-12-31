@@ -40,6 +40,7 @@ import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.domain.GenerateIconUseCase
 import de.lemke.geticon.domain.GeneratedIcon
 import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import java.io.File
 import javax.inject.Inject
@@ -62,11 +63,12 @@ data class IconUiState(
     val style: IconStyle =
         IconStyle(
             size = DEFAULT_ICON_SIZE,
-            maskEnabled = true,
+            shape = IconShape.PHONE,
             colorEnabled = false,
             foregroundColor = DEFAULT_FOREGROUND_COLOR,
             backgroundColor = DEFAULT_BACKGROUND_COLOR,
         ),
+    val shapes: List<IconShape> = listOf(IconShape.PHONE),
     val kind: IconKind = IconKind.ADAPTIVE,
     val sharpUpTo: Int? = null,
     val recentForegroundColors: List<Int> = listOf(DEFAULT_FOREGROUND_COLOR),
@@ -147,11 +149,12 @@ class IconViewModel @Inject constructor(
                 style =
                     IconStyle(
                         size = userSettings.iconSize,
-                        maskEnabled = userSettings.maskEnabled,
+                        shape = userSettings.iconShape.takeIf { it in renderer.shapes } ?: IconShape.PHONE,
                         colorEnabled = userSettings.colorEnabled,
                         foregroundColor = recentForegroundColors.first(),
                         backgroundColor = recentBackgroundColors.first(),
                     ),
+                shapes = renderer.shapes,
                 recentForegroundColors = recentForegroundColors,
                 recentBackgroundColors = recentBackgroundColors,
             )
@@ -166,9 +169,9 @@ class IconViewModel @Inject constructor(
         }
     }
 
-    fun onMaskChanged(enabled: Boolean) {
-        userSettings.maskEnabled = enabled
-        updateStyle { copy(maskEnabled = enabled) }
+    fun onShapeSelected(shape: IconShape) {
+        userSettings.iconShape = shape
+        updateStyle { copy(shape = shape) }
     }
 
     fun onColorChanged(enabled: Boolean) {

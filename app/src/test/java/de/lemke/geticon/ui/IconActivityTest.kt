@@ -27,27 +27,29 @@ import android.graphics.Insets
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Environment
+import android.os.Looper
+import android.provider.Settings
 import android.text.Spanned
 import android.text.style.TextAppearanceSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.appcompat.widget.SeslSeekBar
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.IntentCompat
-import androidx.core.view.drawToBitmap
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.view.children
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.ViewModelProvider
 import androidx.picker3.app.SeslColorPickerDialog
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.pressImeActionButton
 import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.matcher.ViewMatchers.withId
@@ -83,6 +85,9 @@ import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_BACKGROUND_COLOR
 import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.IconRendererModule
 import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconShape
+import io.kotest.matchers.floats.shouldBeGreaterThan
+import io.kotest.matchers.floats.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
@@ -95,6 +100,7 @@ import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.kotest.matchers.types.shouldNotBeSameInstanceAs
 import java.io.File
 import java.io.IOException
+import java.time.Duration
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
@@ -108,6 +114,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.fakes.RoboMenuItem
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import de.lemke.commonutils.android.R as commonutilsAndroidR
@@ -235,7 +242,7 @@ class IconActivityTest {
             controller.pause().stop()
             failIconRendering()
             val stopped = controller.get()
-            ViewModelProvider(stopped)[IconViewModel::class.java].onMaskChanged(false)
+            ViewModelProvider(stopped)[IconViewModel::class.java].onShapeSelected(IconShape.SQUARE)
             idleMainLooper()
             ShadowToast.shownToastCount() shouldBe 0
             controller.recreate()
@@ -262,7 +269,7 @@ class IconActivityTest {
             controller.pause()
             failIconRendering()
             val activity = controller.get()
-            ViewModelProvider(activity)[IconViewModel::class.java].onMaskChanged(false)
+            ViewModelProvider(activity)[IconViewModel::class.java].onShapeSelected(IconShape.SQUARE)
             idleMainLooper()
             ShadowToast.shownToastCount() shouldBe 0
             activity.isFinishing shouldBe false
@@ -617,55 +624,178 @@ class IconActivityTest {
     }
 
     @Test
-    fun maskedCheckbox_click_togglesMask() {
+    fun shapeRow_click_selectsAndStoresTheShape() {
         launchWithAppInfo().use { scenario ->
+            idleMainLooper()
             scenario.onActivity { activity ->
-                // performClick() calls toggle() before the enabled check, firing the listener
-                // with isRendering=false regardless of whether the checkbox is enabled.
-                activity.findViewById<CheckBox>(R.id.masked_checkbox).performClick()
+                activity.selectedShapes() shouldBe listOf("Phone shape")
+                activity.shapePicture("Square").performClick()
             }
             idleMainLooper()
             scenario.onActivity { activity ->
-                ViewModelProvider(activity)[IconViewModel::class.java]
-                    .state.value.style.maskEnabled shouldBe false
+                activity.selectedShapes() shouldBe listOf("Square")
+                userSettings.iconShape shouldBe IconShape.SQUARE
             }
         }
     }
 
     @Test
-    fun colorCheckbox_click_togglesColor() {
+    fun shapeRow_reactsToALongPress() {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
-            onView(withId(R.id.color_checkbox)).perform(click())
-            idleMainLooper()
             scenario.onActivity { activity ->
-                ViewModelProvider(activity)[IconViewModel::class.java]
-                    .state.value.style.colorEnabled shouldBe true
+                activity.shapePictures().map { it.isLongClickable } shouldBe List(5) { true }
             }
         }
     }
 
     @Test
-    fun colorCheckbox_programmaticUncheck_doesNotCallViewModel() {
-        appIcon.kind = IconKind.MASKABLE
+    @Config(qualifiers = "de")
+    fun shapeRow_inGerman() = assertShapeNames("Form des Telefons", "Kreis", "Abgerundetes Quadrat", "Quadrat", "Squircle")
+
+    @Test
+    @Config(qualifiers = "sw600dp-w600dp-h900dp")
+    fun shapeRow_onTablet() = assertShapeNames("Tablet shape", "Circle", "Rounded square", "Square", "Squircle")
+
+    @Test
+    @Config(qualifiers = "de-sw600dp-w600dp-h900dp")
+    fun shapeRow_onTabletInGerman() = assertShapeNames("Form des Tablets", "Kreis", "Abgerundetes Quadrat", "Quadrat", "Squircle")
+
+    private fun assertShapeNames(vararg names: String) {
         launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
+            idleMainLooper()
+            scenario.onActivity { activity -> activity.shapePictures().map { it.contentDescription } shouldBe names.toList() }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun shapeRow_enoughSpace_standsBesideItsName() {
+        launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                ViewModelProvider(activity)[IconViewModel::class.java]
-                    .state.value.style.colorEnabled shouldBe true
-                activity.findViewById<CheckBox>(R.id.color_checkbox).isChecked shouldBe false
-                listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).forEach { id ->
-                    val button = activity.findViewById<Button>(id)
-                    button.isEnabled shouldBe false
-                    button.disabledTint() shouldBe 0x66E4E4E7
-                    button.currentTextColor shouldBe 0xFF8C8C8C.toInt()
+                val name = activity.findViewById<View>(R.id.shapeRow).findViewById<View>(R.id.name)
+                name.boundsInWindow().bottom shouldBeGreaterThanOrEqual activity.shapePicture("Circle").boundsInWindow().top
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun shapeRow_littleSpace_standsCompletelyBelowItsName() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val row = activity.findViewById<View>(R.id.shapeRow)
+                val top = row.findViewById<View>(R.id.name).boundsInWindow().bottom
+                activity.shapePictures().forEach {
+                    it.boundsInWindow().top shouldBeGreaterThanOrEqual top
+                    it.boundsInWindow().right shouldBeLessThanOrEqual row.boundsInWindow().right
                 }
             }
         }
     }
+
+    @Test
+    fun colorSwitch_click_togglesColorAndShowsTheColorButtons() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            var pictureWidth = 0
+            scenario.onActivity { activity ->
+                activity.colorButtonsVisibility() shouldBe View.GONE
+                pictureWidth = activity.findViewById<View>(R.id.icon).width
+            }
+            for ((colorEnabled, visibility) in listOf(true to View.VISIBLE, false to View.GONE)) {
+                scenario.onActivity { it.colorSwitch().performClick() }
+                idleMainLooper()
+                scenario.onActivity { activity ->
+                    ViewModelProvider(activity)[IconViewModel::class.java]
+                        .state.value.style.colorEnabled shouldBe colorEnabled
+                    activity.colorButtonsVisibility() shouldBe visibility
+                    activity.findViewById<View>(R.id.colorButtons).alpha shouldBe 1f
+                    activity.findViewById<View>(R.id.icon).width shouldBe pictureWidth
+                }
+            }
+        }
+    }
+
+    @Test
+    fun colorSwitch_iconWithoutLayers_isOffAndKeepsTheStoredChoice() {
+        appIcon.kind = IconKind.MASKABLE
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.colorSwitch().isEnabled shouldBe false
+                activity.colorSwitch().isChecked shouldBe false
+                activity.colorButtonsVisibility() shouldBe View.GONE
+                activity.shapePictures().map { it.isEnabled } shouldBe List(5) { true }
+                userSettings.colorEnabled shouldBe true
+            }
+        }
+    }
+
+    @Test
+    fun shapeRow_iconThatTakesNoShape_isDisabled() {
+        appIcon.kind = IconKind.LEGACY
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity -> activity.shapePictures().map { it.isEnabled } shouldBe List(5) { false } }
+        }
+    }
+
+    @Test
+    fun picture_glidesWhenARowComes() {
+        val positions = picturePositionsWhileColorTurnsOn()
+        positions.first() shouldBeGreaterThan positions.last()
+        positions.toSet().size shouldBeGreaterThanOrEqual 5
+        val longestStep = positions.zipWithNext { before, after -> before - after }.max()
+        longestStep shouldBeLessThan (positions.first() - positions.last()) / 2
+    }
+
+    @Test
+    fun picture_withoutAnimations_movesAtOnce() {
+        val resolver = ApplicationProvider.getApplicationContext<HiltTestApplication>().contentResolver
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val positions = picturePositionsWhileColorTurnsOn()
+        positions.first() shouldBeGreaterThan positions.last()
+        positions.toSet().size shouldBe 2
+    }
+
+    private fun picturePositionsWhileColorTurnsOn(): List<Float> {
+        val positions = mutableListOf<Float>()
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                positions += activity.findViewById<View>(R.id.pictureGroup).y
+                ShadowChoreographer.setPaused(true)
+                ShadowChoreographer.setFrameDelay(Duration.ofMillis(20))
+                activity.colorSwitch().performClick()
+            }
+            repeat(30) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                scenario.onActivity { positions += it.findViewById<View>(R.id.pictureGroup).y }
+            }
+            ShadowChoreographer.setPaused(false)
+            scenario.onActivity { activity ->
+                val picture = activity.findViewById<View>(R.id.pictureGroup)
+                picture.translationY shouldBe 0f
+                positions += picture.y
+            }
+        }
+        return positions
+    }
+
+    private fun IconActivity.colorSwitch() = findViewById<SwitchCompat>(R.id.color_switch)
+
+    private fun IconActivity.colorButtonsVisibility(): Int = findViewById<View>(R.id.colorButtons).visibility
+
+    private fun IconActivity.shapePictures(): List<View> =
+        findViewById<View>(R.id.shapeRow).findViewById<ViewGroup>(R.id.pictures).children.toList()
+
+    private fun IconActivity.shapePicture(name: String): View = shapePictures().single { it.contentDescription == name }
+
+    private fun IconActivity.selectedShapes() = shapePictures().filter { it.isSelected }.map { it.contentDescription }
 
     @Test
     fun icon_longClick_nullIcon_returnsFalse() {
@@ -1194,136 +1324,38 @@ class IconActivityTest {
     }
 
     @Test
-    fun colorButtons_colorDisabled_showDisabledPresentation() {
+    fun colorButtons_showTheirColorInACircleWithARing() {
+        userSettings.colorEnabled = true
+        userSettings.recentBackgroundColors = listOf(Color.RED)
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).forEach { id ->
-                    val button = activity.findViewById<Button>(id)
-                    button.isEnabled shouldBe false
-                    button.disabledTint() shouldBe 0x66E4E4E7
-                    button.currentTextColor shouldBe 0xFF8C8C8C.toInt()
-                }
+                val circles = listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).map { activity.colorCircle(it) }
+                circles.map { it.getPixel(it.width / 2, it.height / 2) } shouldBe listOf(Color.RED, Color.WHITE)
+                circles.map { it.getPixel(it.width / 2, 1) } shouldBe listOf(0xFF999999.toInt(), 0xFF999999.toInt())
+                circles.map { it.getPixel(0, 0) } shouldBe listOf(Color.TRANSPARENT, Color.TRANSPARENT)
+                val names = listOf(R.id.colorButtonBackground, R.id.colorButtonForeground, R.id.name)
+                names.map { activity.findViewById<TextView>(it).currentTextColor }.toSet().size shouldBe 1
             }
         }
     }
 
     @Test
-    fun backgroundColorButton_brightColorPicked_showsColorWithBlackText() {
-        userSettings.recentBackgroundColors = listOf(DEFAULT_BACKGROUND_COLOR, Color.WHITE)
+    fun colorButton_transparentColor_showsACheckerboard() {
+        userSettings.colorEnabled = true
+        userSettings.recentBackgroundColors = listOf(Color.TRANSPARENT)
         launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
             idleMainLooper()
             scenario.onActivity { activity ->
-                pickRecentColor(activity, R.id.colorButtonBackground)
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                val button = activity.findViewById<Button>(R.id.colorButtonBackground)
-                button.isEnabled shouldBe true
-                button.backgroundTintList?.defaultColor shouldBe Color.WHITE
-                button.currentTextColor shouldBe Color.BLACK
+                val circle = activity.colorCircle(R.id.colorButtonBackground)
+                val row = (circle.width / 4 until circle.width * 3 / 4).map { circle.getPixel(it, circle.height / 2) }
+                row.toSet() shouldBe setOf(Color.WHITE, 0xFFD9D9D9.toInt())
             }
         }
     }
 
-    @Test
-    fun foregroundColorButton_darkColorPicked_showsColorWithWhiteText() {
-        userSettings.recentForegroundColors = listOf(Color.WHITE, Color.BLACK)
-        launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                pickRecentColor(activity, R.id.colorButtonForeground)
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                val button = activity.findViewById<Button>(R.id.colorButtonForeground)
-                button.isEnabled shouldBe true
-                button.backgroundTintList?.defaultColor shouldBe Color.BLACK
-                button.currentTextColor shouldBe Color.WHITE
-            }
-        }
-    }
-
-    @Test
-    fun foregroundColorButton_translucentDarkColorPicked_usesBlackTextOverLightWindow() {
-        val translucentBlack = Color.argb(0x42, 0, 0, 0)
-        userSettings.recentForegroundColors = listOf(Color.WHITE, translucentBlack)
-        launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                pickRecentColor(activity, R.id.colorButtonForeground)
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                val button = activity.findViewById<Button>(R.id.colorButtonForeground)
-                button.isEnabled shouldBe true
-                button.backgroundTintList?.defaultColor shouldBe translucentBlack
-                button.currentTextColor shouldBe Color.BLACK
-            }
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "night")
-    fun foregroundColorButton_translucentDarkColorPicked_usesWhiteTextOverDarkWindow() {
-        val translucentBlack = Color.argb(0x42, 0, 0, 0)
-        userSettings.recentForegroundColors = listOf(Color.WHITE, translucentBlack)
-        launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                pickRecentColor(activity, R.id.colorButtonForeground)
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                val button = activity.findViewById<Button>(R.id.colorButtonForeground)
-                button.isEnabled shouldBe true
-                button.backgroundTintList?.defaultColor shouldBe translucentBlack
-                button.currentTextColor shouldBe Color.WHITE
-            }
-        }
-    }
-
-    @Test
-    fun colorButtons_haveOutlineAroundEveryColor() {
-        colorButtonOutlines(colorEnabled = true) shouldBe listOf(0xFF999999.toInt(), 0xFF999999.toInt())
-    }
-
-    @Test
-    fun colorButtons_disabled_haveFaintOutline() {
-        val outline = colorButtonOutlines(colorEnabled = false)
-        outline.distinct().size shouldBe 1
-        outline.first() shouldNotBe 0xFF999999.toInt()
-        Color.alpha(outline.first()) shouldNotBe 0
-    }
-
-    private fun colorButtonOutlines(colorEnabled: Boolean): List<Int> {
-        userSettings.colorEnabled = colorEnabled
-        return launchWithAppInfo().use { scenario ->
-            idleMainLooper()
-            var outlines = emptyList<Int>()
-            scenario.onActivity { activity ->
-                outlines =
-                    listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).map {
-                        val button = activity.findViewById<View>(it)
-                        button.isEnabled shouldBe colorEnabled
-                        button.drawToBitmap().getPixel(button.width / 2, 0)
-                    }
-            }
-            outlines
-        }
-    }
+    private fun IconActivity.colorCircle(buttonId: Int): Bitmap =
+        findViewById<Button>(buttonId).compoundDrawablesRelative.first().let { it.toBitmap(it.bounds.width(), it.bounds.height()) }
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
@@ -1347,7 +1379,7 @@ class IconActivityTest {
 
     @Test
     @Config(qualifiers = "w891dp-h411dp-land")
-    fun landscape_colorButtonsAboveNavigationBar() {
+    fun landscape_panelAboveNavigationBar() {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
@@ -1360,9 +1392,7 @@ class IconActivityTest {
             idleMainLooper()
             scenario.onActivity { activity ->
                 val navigationBarTop = activity.window.decorView.height - NAVIGATION_BAR_HEIGHT
-                listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).forEach {
-                    activity.findViewById<View>(it).boundsInWindow().bottom shouldBeLessThanOrEqual navigationBarTop
-                }
+                activity.findViewById<View>(R.id.sizePanel).boundsInWindow().bottom shouldBeLessThanOrEqual navigationBarTop
             }
         }
     }
@@ -1386,7 +1416,7 @@ class IconActivityTest {
 
     @Test
     @Config(qualifiers = "sw600dp-w1280dp-h800dp-land")
-    fun panel_onTabletInLandscape_isCenteredInItsHalf() = assertPanelCentered(R.id.sidePanel, widthDp = 410)
+    fun panel_onTabletInLandscape_isCenteredInItsHalf() = assertPanelCentered(R.id.sidePanel, widthDp = 510)
 
     private fun assertPanelCentered(
         columnId: Int,
@@ -1416,6 +1446,7 @@ class IconActivityTest {
     fun landscape_lowWindow_everyPanelControlCanBeReached() = assertEveryPanelControlCanBeReached()
 
     private fun assertEveryPanelControlCanBeReached() {
+        userSettings.colorEnabled = true
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             panelControls.forEach { id ->
@@ -1438,11 +1469,11 @@ class IconActivityTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w411dp-h891dp")
     fun panel_rightToLeft_isMirrored() {
+        userSettings.colorEnabled = true
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                assertStartsRightOf(activity, R.id.size_seekbar, R.id.size_edittext)
-                assertStartsRightOf(activity, R.id.masked_checkbox, R.id.color_checkbox)
+                assertStartsRightOf(activity, R.id.name, R.id.pictures)
                 assertStartsRightOf(activity, R.id.colorButtonBackground, R.id.colorButtonForeground)
             }
         }
@@ -1474,13 +1505,14 @@ class IconActivityTest {
     fun panelControls_haveNamesForAccessibility_inLandscape() = assertPanelControlNames()
 
     private fun assertPanelControlNames() {
+        userSettings.colorEnabled = true
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
                 panelControls.map { id ->
                     val node = activity.findViewById<View>(id).createAccessibilityNodeInfo()
                     (node.contentDescription ?: node.hintText ?: node.text)?.toString()
-                } shouldBe listOf("Size", "Size", "Masked", "Color", "Background", "Foreground")
+                } shouldBe listOf("Size", "Size", "Color", "Background", "Foreground")
             }
         }
     }
@@ -1567,8 +1599,7 @@ class IconActivityTest {
             listOf(
                 R.id.size_seekbar,
                 R.id.size_edittext,
-                R.id.masked_checkbox,
-                R.id.color_checkbox,
+                R.id.color_switch,
                 R.id.colorButtonBackground,
                 R.id.colorButtonForeground,
             )
@@ -1579,5 +1610,3 @@ private fun View.boundsInWindow(): Rect {
     val (left, top) = IntArray(2).also(::getLocationInWindow)
     return Rect(left, top, left + width, top + height)
 }
-
-private fun Button.disabledTint() = backgroundTintList?.getColorForState(intArrayOf(-android.R.attr.state_enabled), Color.TRANSPARENT)
