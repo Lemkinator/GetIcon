@@ -85,7 +85,8 @@ Layered architecture (data/domain/ui) with ViewModels per activity:
   SharedPreferences-backed (icon size, mask, colors); `IconRenderer`: loads an app
   label and an app icon as an `AppIcon`. `AppIcon` reports its `IconKind` and up to which size it is sharp, and draws a
   preview for the screen or a render at the export size in an `IconStyle`, off the main thread and one at a time.
-  `OriginalIconLoader` takes the icon of the app's manifest at the highest density; `ApkImporter`: creates the cache
+  `OriginalIconLoader` takes the icon of the app's manifest at the highest density. `IconTones` holds the rule for "Color":
+  themed layer, else a plain one-color foreground, else contrast to the ground, else brightness; `ApkImporter`: creates the cache
   file, opens the picked document, parses the copied APK and checks for or deletes a cached APK; `PackageLookup`:
   lists the installed launcher apps and looks a package up by name
 - **`domain/`** — thin use cases: `GenerateIconUseCase`, `ProcessApkUseCase`, `GetInstalledAppsUseCase`,

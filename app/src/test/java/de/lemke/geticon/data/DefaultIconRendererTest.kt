@@ -132,10 +132,51 @@ class DefaultIconRendererTest {
     }
 
     @Test
-    fun `tints the foreground layer when the icon has no monochrome layer`() {
-        val result =
-            renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.BLUE)) }, tinted())
-        result.bitmap.centerPixel() shouldBe Color.GREEN
+    fun `draws two full layers of one color by their brightness`() = assertDrawnByBrightness()
+
+    @Config(sdk = [32])
+    @Test
+    fun `draws two full layers of one color by their brightness below Android 13`() = assertDrawnByBrightness()
+
+    private fun assertDrawnByBrightness() {
+        val result = renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.BLUE)) }, tinted())
+        result.bitmap.centerPixel() shouldBe 0xFFAAFF00.toInt()
+    }
+
+    @Test
+    fun `colors the mark in the background of an icon without foreground`() {
+        val background = LayerDrawable(arrayOf(ColorDrawable(Color.WHITE), InsetDrawable(ColorDrawable(Color.RED), 0.35f)))
+        for (size in listOf(64, 1024)) {
+            val style = tinted().copy(size = size, maskEnabled = true)
+            val bitmap = renderer.render(app { AdaptiveIconDrawable(background, null) }, style).bitmap
+            withClue("size $size") {
+                bitmap.centerPixel() shouldBe Color.GREEN
+                bitmap.getPixel(size / 8, size / 2) shouldBe Color.YELLOW
+                bitmap.getPixel(0, 0) shouldBe Color.TRANSPARENT
+            }
+        }
+    }
+
+    @Test
+    fun `gives the dark half of a picture the darker one of the chosen colors`() {
+        val halves =
+            createBitmap(432, 432).apply {
+                eraseColor(Color.WHITE)
+                setPixels(IntArray(216 * 432) { Color.BLACK }, 0, 216, 0, 0, 216, 432)
+            }
+        val icon = app { AdaptiveIconDrawable(ColorDrawable(Color.RED), BitmapDrawable(resources, halves)) }
+        for ((foregroundColor, backgroundColor) in listOf(Color.BLUE to Color.WHITE, Color.WHITE to Color.BLUE)) {
+            val bitmap = renderer.render(icon, filled(backgroundColor, foregroundColor = foregroundColor)).bitmap
+            bitmap.getPixel(4, 32) shouldBe Color.BLUE
+            bitmap.getPixel(60, 32) shouldBe Color.WHITE
+        }
+    }
+
+    @Test
+    fun `the coarser layer decides the sharp size when both layers make the mark`() {
+        val icon = load(app { AdaptiveIconDrawable(bitmap(324), bitmap(432)) })
+        icon.sharpUpTo(plain()) shouldBe 288
+        icon.sharpUpTo(tinted()) shouldBe 216
     }
 
     @Test
@@ -180,7 +221,7 @@ class DefaultIconRendererTest {
         val pretinted = ColorDrawable(Color.BLUE).apply { setTint(Color.TRANSPARENT) }
         val result =
             renderer.render(
-                app { AdaptiveIconDrawable(ColorDrawable(Color.RED), pretinted) },
+                app { AdaptiveIconDrawable(ColorDrawable(Color.RED), InsetDrawable(pretinted, 0.35f)) },
                 filled(backgroundColor = Color.MAGENTA),
             )
         result.bitmap.centerPixel() shouldBe Color.GREEN
@@ -222,13 +263,6 @@ class DefaultIconRendererTest {
         result.bitmap.getPixel(0, 0) shouldBe Color.RED
         result.bitmap.getPixel(10, 32) shouldBe Color.RED
         result.bitmap.centerPixel() shouldBe Color.BLUE
-    }
-
-    @Config(sdk = [32])
-    @Test
-    fun `tints the foreground layer below Android 13`() {
-        val result = renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.BLUE)) }, tinted())
-        result.bitmap.centerPixel() shouldBe Color.GREEN
     }
 
     @Test
@@ -297,11 +331,6 @@ class DefaultIconRendererTest {
         } finally {
             unmockkStatic(AppCompatResources::class)
         }
-    }
-
-    @Test
-    fun `fills only the background color for an adaptive icon without foreground`() {
-        renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), null) }, tinted()).bitmap.centerPixel() shouldBe Color.YELLOW
     }
 
     @Test

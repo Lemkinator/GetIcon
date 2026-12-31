@@ -24,6 +24,7 @@ import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import de.lemke.geticon.domain.model.IconKind
@@ -42,8 +43,14 @@ internal class LayeredArtwork(
     private val background = (icon.background ?: ColorDrawable(Color.TRANSPARENT)).placed()
     private val foreground = (icon.foreground ?: ColorDrawable(Color.TRANSPARENT)).placed()
     private val mark = (themedLayer ?: foreground).placed().withoutTint()
-    private val pictureSharpUpTo = (if (foreground.isBlank()) background else foreground).sharpUpTo()
-    private val markSharpUpTo = mark.sharpUpTo()
+    private val tones = iconTonesOf(background.analysisPixels(), mark.analysisPixels(), hasThemedLayer = themedLayer != null)
+    private val pictureSharpUpTo =
+        (if (foreground.analysisPixels().all { it == Color.TRANSPARENT }) background else foreground).sharpUpTo()
+    private val markSharpUpTo =
+        when (tones) {
+            IconTones.Themed, IconTones.Plain -> mark.sharpUpTo()
+            is IconTones.OfPixels -> listOfNotNull(background.sharpUpTo(), mark.sharpUpTo()).minOrNull()
+        }
 
     override val kind = IconKind.ADAPTIVE
 
@@ -55,15 +62,50 @@ internal class LayeredArtwork(
             if (style.maskEnabled) clipPath(mask)
             if (style.colorEnabled) {
                 drawColor(style.backgroundColor)
-                saveLayer(null, null)
-                mark.draw(this)
-                drawColor(style.foregroundColor, PorterDuff.Mode.SRC_IN)
-                restore()
+                when (tones) {
+                    IconTones.Themed, IconTones.Plain -> drawMark(style.foregroundColor)
+                    is IconTones.OfPixels -> drawBitmap(tones.markBitmap(style), null, Rect(0, 0, side, side), null)
+                }
             } else {
                 background.draw(this)
                 foreground.draw(this)
             }
         }
+
+    private fun Canvas.drawMark(color: Int) {
+        saveLayer(null, null)
+        mark.draw(this)
+        drawColor(color, PorterDuff.Mode.SRC_IN)
+        restore()
+    }
+
+    private fun IconTones.OfPixels.markBitmap(style: IconStyle): Bitmap {
+        val size = style.size
+        val isMarkDark = Color.luminance(style.foregroundColor) < Color.luminance(style.backgroundColor)
+        val backgroundBitmap = background.toLayerBitmap(size)
+        val bitmap = mark.toLayerBitmap(size)
+        val backgroundRow = IntArray(size)
+        val row = IntArray(size)
+        for (y in 0 until size) {
+            backgroundBitmap.getPixels(backgroundRow, 0, size, 0, y, size, 1)
+            bitmap.getPixels(row, 0, size, 0, y, size, 1)
+            for (x in 0 until size) {
+                val alpha = Color.alpha(style.foregroundColor) * opacity(backgroundRow[x], row[x], isMarkDark)
+                row[x] = ColorUtils.setAlphaComponent(style.foregroundColor, alpha.roundToInt())
+            }
+            bitmap.setPixels(row, 0, size, 0, y, size, 1)
+        }
+        return bitmap
+    }
+
+    private fun Drawable.toLayerBitmap(size: Int): Bitmap =
+        createBitmap(size, size).applyCanvas {
+            scaleToSize(size)
+            draw(this)
+        }
+
+    private fun Drawable.analysisPixels(): IntArray =
+        IntArray(TONES_SIZE * TONES_SIZE).also { toLayerBitmap(TONES_SIZE).getPixels(it, 0, TONES_SIZE, 0, 0, TONES_SIZE, TONES_SIZE) }
 
     /** Scales the canvas instead of the layers: apps set margins in dp, which fit only the natural size of an icon. */
     private fun Canvas.scaleToSize(size: Int) {
@@ -88,20 +130,8 @@ internal class LayeredArtwork(
 
     private fun Drawable.sharpUpTo(): Int? = sharpUpTo(visibleWidth = layerBounds.width() * VISIBLE_SIDE_DP / LAYER_DP.toFloat())
 
-    private fun Drawable.isBlank(): Boolean {
-        val bitmap =
-            createBitmap(ANALYSIS_SIZE, ANALYSIS_SIZE).applyCanvas {
-                scaleToSize(ANALYSIS_SIZE)
-                draw(this)
-            }
-        val pixels = IntArray(ANALYSIS_SIZE * ANALYSIS_SIZE)
-        bitmap.getPixels(pixels, 0, ANALYSIS_SIZE, 0, 0, ANALYSIS_SIZE, ANALYSIS_SIZE)
-        return pixels.all { it == Color.TRANSPARENT }
-    }
-
     private companion object {
         const val LAYER_DP = 108
         const val VISIBLE_SIDE_DP = 72
-        const val ANALYSIS_SIZE = 144
     }
 }
