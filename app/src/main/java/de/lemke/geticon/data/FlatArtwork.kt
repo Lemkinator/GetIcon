@@ -69,7 +69,11 @@ internal class FlatArtwork(
         fun layerOf(
             drawable: Drawable,
             margin: Int,
-        ) = IconLayer(drawable, Rect(margin, margin, SIDE - margin, SIDE - margin), visibleWidth = SIDE.toFloat())
+        ): IconLayer {
+            val bounds = Rect(margin, margin, SIDE - margin, SIDE - margin)
+            val naturalSide = maxOf(drawable.intrinsicWidth, drawable.intrinsicHeight).takeIf { it > 0 } ?: SIDE
+            return IconLayer(drawable, bounds, visibleWidth = SIDE.toFloat(), naturalSide)
+        }
 
         fun shapesFilledBy(picture: IconLayer): List<IconShape> {
             val opacity =

@@ -448,6 +448,34 @@ class DefaultIconRendererTest {
     }
 
     @Test
+    fun `fills the picture with a centered bitmap of an icon without layers`() {
+        fun centered() = bitmap(192).apply { gravity = Gravity.CENTER }
+        val icons = listOf(centered(), InsetDrawable(centered(), 0), LayerDrawable(arrayOf(ColorDrawable(Color.RED), centered())))
+        for (icon in icons) {
+            withClue(icon) {
+                val bitmap = renderer.render(app { icon }, plain(size = 192)).bitmap
+                bitmap.getPixel(1, 1) shouldBe Color.BLUE
+                bitmap.getPixel(190, 190) shouldBe Color.BLUE
+                load(app { icon }).sharpUpTo(ORIGINAL, plain()) shouldBe 192
+            }
+        }
+    }
+
+    @Test
+    fun `keeps the margin of a centered bitmap in a shape it does not fill`() {
+        val icon = app { dot().apply { gravity = Gravity.CENTER } }
+        renderer.render(icon, plain(size = 100, shape = IconShape.CIRCLE)).bitmap.run {
+            getPixel(42, 50) shouldBe Color.BLUE
+            getPixel(36, 50) shouldBe Color.WHITE
+        }
+        val colored = filled(backgroundColor = Color.MAGENTA, shape = IconShape.CIRCLE).copy(size = 100)
+        renderer.render(icon, colored).bitmap.run {
+            getPixel(42, 50) shouldBe Color.GREEN
+            getPixel(36, 50) shouldBe Color.MAGENTA
+        }
+    }
+
+    @Test
     fun `colors an icon without layers`() {
         val style = filled(backgroundColor = Color.MAGENTA, shape = IconShape.CIRCLE).copy(size = 100)
         renderer.render(app { smallFlatIcon() }, style).bitmap.run {
@@ -459,8 +487,7 @@ class DefaultIconRendererTest {
 
     @Test
     fun `the white ground raises the sharp size of an icon without layers`() {
-        val dot = createBitmap(192, 192).apply { setPixels(IntArray(60 * 60) { Color.BLUE }, 0, 60, 66, 66, 60, 60) }
-        load(app { BitmapDrawable(resources, dot) }).run {
+        load(app { dot() }).run {
             sharpUpTo(ORIGINAL, plain()) shouldBe 192
             sharpUpTo(ORIGINAL, plain(shape = IconShape.CIRCLE)) shouldBe 274
         }
@@ -652,6 +679,12 @@ class DefaultIconRendererTest {
     private val resources get() = ApplicationProvider.getApplicationContext<App>().resources
 
     private fun bitmap(side: Int) = BitmapDrawable(resources, createBitmap(side, side).apply { eraseColor(Color.BLUE) })
+
+    private fun dot() =
+        BitmapDrawable(
+            resources,
+            createBitmap(192, 192).apply { setPixels(IntArray(60 * 60) { Color.BLUE }, 0, 60, 66, 66, 60, 60) },
+        )
 
     private fun bitmapWithHole() =
         BitmapDrawable(
