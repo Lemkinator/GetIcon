@@ -27,17 +27,21 @@ private const val PORTRAIT_HEIGHT_SHARE = 0.3f
 
 /** The toolbar, the size text and the space around the picture group. */
 private const val LANDSCAPE_VERTICAL_SPACE_DP = 148
+private const val SWITCH_SPACE_DP = 60
 
-/** The side of the picture on the icon page in dp. It depends on the window only, so the picture never changes its size on a page. */
-internal val Configuration.pictureSideDp: Int
-    get() {
-        val landscape = orientation == ORIENTATION_LANDSCAPE
-        val columnWidth = if (landscape) screenWidthDp / 2 else screenWidthDp
-        val side =
-            if (landscape) {
-                minOf(columnWidth - HORIZONTAL_SPACE_DP, screenHeightDp - LANDSCAPE_VERTICAL_SPACE_DP)
-            } else {
-                minOf((screenHeightDp * PORTRAIT_HEIGHT_SHARE).toInt(), columnWidth - HORIZONTAL_SPACE_DP)
-            }
-        return side.coerceIn(MIN_SIDE_DP, MAX_SIDE_DP).coerceAtMost(columnWidth - COLUMN_PADDING_DP)
-    }
+/**
+ * The side of the picture on the icon page in dp. It depends on the window and the switch below the picture only, so the picture
+ * never changes its size on a page.
+ */
+internal fun Configuration.pictureSideDp(hasSwitch: Boolean): Int {
+    val landscape = orientation == ORIENTATION_LANDSCAPE
+    val columnWidth = if (landscape) screenWidthDp / 2 else screenWidthDp
+    val verticalSpace = LANDSCAPE_VERTICAL_SPACE_DP + if (hasSwitch) SWITCH_SPACE_DP else 0
+    val side =
+        if (landscape) {
+            minOf(columnWidth - HORIZONTAL_SPACE_DP, screenHeightDp - verticalSpace)
+        } else {
+            minOf((screenHeightDp * PORTRAIT_HEIGHT_SHARE).toInt(), columnWidth - HORIZONTAL_SPACE_DP)
+        }
+    return side.coerceIn(MIN_SIDE_DP, MAX_SIDE_DP).coerceAtMost(columnWidth - COLUMN_PADDING_DP)
+}

@@ -82,18 +82,25 @@ Single-module (`:app`) Android app — extracts and exports app icons.
 Layered architecture (data/domain/ui) with ViewModels per activity:
 
 - **`data/`** — `UserSettings`: a common-utils `SettingsRepository` subclass,
-  SharedPreferences-backed (icon size, mask, colors); `IconRenderer`: loads an app
-  label and an app icon as an `AppIcon`. `AppIcon` reports its `IconKind` and up to which size it is sharp, and draws a
+  SharedPreferences-backed (icon size, shape, colors); `IconRenderer`: loads an app
+  label and an app icon as an `AppIcon`, and names the shapes this phone offers. `AppIcon` reports its sources (`IconSource`:
+  original or home screen), its looks (`IconLook`) and up to which size it is sharp, and draws a
   preview for the screen or a render at the export size in an `IconStyle`, off the main thread and one at a time.
+  Each source is an `IconArtwork`: `LayeredArtwork` for a background and a foreground, `FlatArtwork` for an icon without
+  layers, which it puts on a white ground. `IconOutlines` holds the shapes as paths.
   `OriginalIconLoader` takes the icon of the app's manifest at the highest density. `IconTones` holds the rule for "Color":
-  themed layer, else a plain one-color foreground, else contrast to the ground, else brightness; `ApkImporter`: creates the cache
+  themed layer, else a plain one-color foreground, else contrast to the ground, else brightness. `IconLooks` picks the other
+  marks worth a choice (row "Style"); `ApkImporter`: creates the cache
   file, opens the picked document, parses the copied APK and checks for or deletes a cached APK; `PackageLookup`:
   lists the installed launcher apps and looks a package up by name
 - **`domain/`** — thin use cases: `GenerateIconUseCase`, `ProcessApkUseCase`, `GetInstalledAppsUseCase`,
   `GetApplicationInfoUseCase`. `domain/model/` holds
-  the value types the data layer shares (`IconStyle`, `IconKind`).
+  the value types the data layer shares (`IconStyle` with `IconShape` and `IconLook`, `IconSource`).
 - **`ui/`** — two activities + two ViewModels: `MainActivity` / `MainViewModel`
-  (app picker + APK import), `IconActivity` / `IconViewModel` (icon preview + export). `ui/widget/AppPickerStrategy`
+  (app picker + APK import), `IconActivity` / `IconViewModel` (icon preview + export). Both layouts of the icon page include
+  `view_icon_picture.xml` and `view_icon_panel.xml`; `IconPanelBinder` shows an `IconPanelState` in the panel and reports to an
+  `IconPanelListener`. `ui/widget/` holds the views of the panel (`PictureChoiceRow`, `SizeSeekBar`, `PanelCard`). `SizeScale` maps the
+  slider positions to sizes. `ui/widget/AppPickerStrategy`
   is named as text in `activity_main.xml` (`app:strategy`).
 - **`App.kt`** — `@HiltAndroidApp` entry point; injects `settings: SettingsRepository`
   and in `onCreate()` calls `settings.applyDarkMode()` and sets up the common-utils About and Settings screens
@@ -233,8 +240,8 @@ everything onto one runner.
 ## Test Doubles
 
 Fakes over mocks. MockK only mocks static Android or library entry points that have no injectable seam:
-`mockkStatic(DeviceInfo::class)` with `DeviceInfo.isOneUI()` in `MainActivityTest`, and `SeslApplicationPackageManagerReflector` and
-`AppCompatResources` in `DefaultIconRendererTest`. Each is unmocked in a `finally` or `@After`. Everything else runs
+`mockkStatic(DeviceInfo::class)` with `DeviceInfo.isOneUI()` in `MainActivityTest`, and
+`AppCompatResources` in `DefaultIconRendererTest`. Both are unmocked in a `finally` or `@After`. Everything else runs
 against a real object or a fake.
 
 ## Settings in Tests

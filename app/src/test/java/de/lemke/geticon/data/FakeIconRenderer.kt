@@ -18,7 +18,9 @@ package de.lemke.geticon.data
 
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
-import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconLook
+import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import kotlinx.coroutines.CompletableDeferred
 
@@ -29,6 +31,7 @@ import kotlinx.coroutines.CompletableDeferred
 internal class FakeIconRenderer(
     val icon: FakeAppIcon,
 ) : IconRenderer {
+    override var shapes: List<IconShape> = IconShape.entries
     var label: String = "Example App"
     var failure: Throwable? = null
     var gate: CompletableDeferred<Unit>? = null
@@ -50,26 +53,50 @@ internal class FakeIconRenderer(
     }
 }
 
-/** Draws every preview as [preview] and every render as [bitmap]; waits for [gate] and throws [failure] once set; records each style. */
+/**
+ * Draws every preview as [preview] and every render as [bitmap]; waits for [gate] and throws [failure] once set; records each
+ * source and style. [looks] counts for each shape without an entry in [looksOfShapes].
+ */
 internal class FakeAppIcon(
     val bitmap: Bitmap,
     val preview: Bitmap = bitmap,
 ) : AppIcon {
-    override var kind: IconKind = IconKind.ADAPTIVE
+    override var isPlaceholder: Boolean = false
+    override var sources: List<IconSource> = listOf(IconSource.ORIGINAL)
+    var looks: List<IconLook> = listOf(IconLook.AUTOMATIC)
+    val looksOfShapes = mutableMapOf<IconShape, List<IconLook>>()
     var sharpUpTo: Int? = null
     var failure: Throwable? = null
     var gate: CompletableDeferred<Unit>? = null
     val previews = mutableListOf<IconStyle>()
     val renders = mutableListOf<IconStyle>()
+    val previewSources = mutableListOf<IconSource>()
+    val renderSources = mutableListOf<IconSource>()
 
-    override fun sharpUpTo(style: IconStyle): Int? = sharpUpTo
+    override fun looks(
+        source: IconSource,
+        style: IconStyle,
+    ): List<IconLook> = looksOfShapes[style.shape] ?: looks
 
-    override suspend fun preview(style: IconStyle): Bitmap {
+    override fun sharpUpTo(
+        source: IconSource,
+        style: IconStyle,
+    ): Int? = sharpUpTo
+
+    override suspend fun preview(
+        source: IconSource,
+        style: IconStyle,
+    ): Bitmap {
+        previewSources += source
         previews += style
         return drawn(preview)
     }
 
-    override suspend fun render(style: IconStyle): Bitmap {
+    override suspend fun render(
+        source: IconSource,
+        style: IconStyle,
+    ): Bitmap {
+        renderSources += source
         renders += style
         return drawn(bitmap)
     }

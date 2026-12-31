@@ -16,24 +16,28 @@
 
 package de.lemke.geticon.data
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.Drawable
 import android.util.Log
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.drawable.toDrawable
-import androidx.reflect.app.SeslApplicationPackageManagerReflector.semGetApplicationIconForIconTray
 import dagger.hilt.android.qualifiers.ApplicationContext
 import de.lemke.commonutils.di.DefaultDispatcher
+import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource.HOME_SCREEN
+import de.lemke.geticon.domain.model.IconSource.ORIGINAL
+import java.io.File
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 interface IconRenderer {
+    /** The shapes to offer on this phone, its own shape first. */
+    val shapes: List<IconShape>
+
     /** Loads the label of [applicationInfo], falling back to its package name. */
     fun label(applicationInfo: ApplicationInfo): String
 
@@ -44,41 +48,53 @@ interface IconRenderer {
 class DefaultIconRenderer @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val originalIconLoader: OriginalIconLoader,
+    private val apkImporter: ApkImporter,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
 ) : IconRenderer {
+    override val shapes: List<IconShape> by lazy { offeredShapes(IconShape.PHONE.outline()) }
+
     override fun label(applicationInfo: ApplicationInfo): String = applicationInfo.loadLabel(context.packageManager).toString()
 
     override suspend fun load(applicationInfo: ApplicationInfo): AppIcon =
         withContext(dispatcher) {
             val density = context.resources.displayMetrics.density
             val previewSize = (MAX_PREVIEW_DP * density).roundToInt().coerceAtMost(MAX_PREVIEW_PX)
-            val icon = originalIconLoader.load(applicationInfo) ?: loadPhoneIcon(applicationInfo, density)
-            DefaultAppIcon(artworkOf(icon, applicationInfo.packageName), previewSize, dispatcher)
+            val original = originalIconLoader.load(applicationInfo)
+            val icon = original ?: loadPhoneIcon(applicationInfo, density)
+            val artwork = artworkOf(icon ?: placeholder(density))
+            val homeScreen = if (original == null) null else homeScreenArtwork(applicationInfo, density)?.takeIf { it.differsFrom(artwork) }
+            val artworks = if (homeScreen == null) mapOf(ORIGINAL to artwork) else mapOf(ORIGINAL to artwork, HOME_SCREEN to homeScreen)
+            DefaultAppIcon(artworks, previewSize, isPlaceholder = icon == null, dispatcher)
         }
 
-    private fun artworkOf(
-        icon: LoadedIcon,
-        packageName: String,
-    ): IconArtwork =
+    private fun artworkOf(icon: LoadedIcon): IconArtwork =
         when (val drawable = icon.drawable.mutate()) {
-            is AdaptiveIconDrawable -> LayeredArtwork(drawable, icon.themedLayer, icon.density)
-            else -> FlatArtwork(drawable, trayIcon(packageName))
+            is AdaptiveIconDrawable -> layeredArtworkOf(drawable, icon.themedLayer, icon.density)
+            else -> FlatArtwork(drawable)
         }
 
-    @SuppressLint("RestrictedApi")
-    private fun trayIcon(packageName: String): Drawable? = semGetApplicationIconForIconTray(context.packageManager, packageName, 1)
+    /** The icon as the phone shows it. The phone shows none for an imported APK. */
+    private fun homeScreenArtwork(
+        applicationInfo: ApplicationInfo,
+        density: Float,
+    ): IconArtwork? =
+        if (apkImporter.isCached(File(applicationInfo.sourceDir))) null else loadPhoneIcon(applicationInfo, density)?.let(::artworkOf)
+
+    private fun placeholder(density: Float): LoadedIcon {
+        val picture = AppCompatResources.getDrawable(context, dev.oneuiproject.oneui.R.drawable.ic_oui_file_type_image)
+        return LoadedIcon(picture ?: Color.TRANSPARENT.toDrawable(), density)
+    }
 
     @Suppress("TooGenericExceptionCaught")
     private fun loadPhoneIcon(
         applicationInfo: ApplicationInfo,
         density: Float,
-    ): LoadedIcon =
+    ): LoadedIcon? =
         try {
             LoadedIcon(applicationInfo.loadIcon(context.packageManager), density)
         } catch (e: Exception) {
             Log.w("DefaultIconRenderer", "loadIcon failed for ${applicationInfo.packageName}", e)
-            val placeholder = AppCompatResources.getDrawable(context, dev.oneuiproject.oneui.R.drawable.ic_oui_file_type_image)
-            LoadedIcon(placeholder ?: Color.TRANSPARENT.toDrawable(), density)
+            null
         }
 
     private companion object {

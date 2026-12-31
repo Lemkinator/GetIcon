@@ -27,50 +27,79 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
-import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconStyle
 import kotlin.math.roundToInt
 
-/** An icon of a background and a foreground layer; a missing layer counts as transparent. */
-internal class LayeredArtwork(
+private const val LAYER_DP = 108
+private const val VISIBLE_SIDE_DP = 72
+
+/** The artwork of [icon] whose layers were made for a screen with [density]; a missing layer counts as transparent. */
+internal fun layeredArtworkOf(
     icon: AdaptiveIconDrawable,
     themedLayer: Drawable?,
     density: Float,
+): LayeredArtwork {
+    val side = (VISIBLE_SIDE_DP * density).roundToInt()
+    val middle = side / 2
+    val halfWidth = side * LAYER_DP / VISIBLE_SIDE_DP / 2
+    val bounds = Rect(middle - halfWidth, middle - halfWidth, middle + halfWidth, middle + halfWidth)
+
+    val visibleWidth = bounds.width() * VISIBLE_SIDE_DP / LAYER_DP.toFloat()
+
+    fun layerOf(drawable: Drawable?) = IconLayer(drawable ?: Color.TRANSPARENT.toDrawable(), bounds, visibleWidth)
+    return LayeredArtwork(side, layerOf(icon.background), layerOf(icon.foreground), themedLayer?.let(::layerOf))
+}
+
+/** Scales the canvas instead of the layers: apps set margins in dp, which fit only the natural size of an icon. */
+internal fun Canvas.scaleToSize(
+    size: Int,
+    naturalSize: Int,
+) {
+    val scale = size / naturalSize.toFloat()
+    scale(scale, scale)
+}
+
+/** An icon of a background and a foreground, laid out in a picture with a side of [side] pixels. */
+internal class LayeredArtwork(
+    private val side: Int,
+    private val background: IconLayer,
+    private val foreground: IconLayer,
+    themedLayer: IconLayer? = null,
 ) : IconArtwork {
-    private val side = (VISIBLE_SIDE_DP * density).roundToInt()
-    private val layerBounds = layerBoundsAround(side / 2, side * LAYER_DP / VISIBLE_SIDE_DP / 2)
-    private val mask = icon.apply { setBounds(0, 0, side, side) }.iconMask
-    private val background = (icon.background ?: Color.TRANSPARENT.toDrawable()).placed()
-    private val foreground = (icon.foreground ?: Color.TRANSPARENT.toDrawable()).placed()
-    private val mark = (themedLayer ?: foreground).placed().withoutTint()
-    private val tones = iconTonesOf(background.analysisPixels(), mark.analysisPixels(), hasThemedLayer = themedLayer != null)
+    private val untinted = foreground.withoutTint()
+    private val mark = if (themedLayer == null) untinted else themedLayer.withoutTint()
+    private val tones = iconLooksOf(background.analysisPixels(), untinted.analysisPixels(), themedLayer?.let { mark.analysisPixels() })
     private val pictureSharpUpTo =
-        (if (foreground.analysisPixels().all { it == Color.TRANSPARENT }) background else foreground).sharpUpTo()
-    private val markSharpUpTo =
-        when (tones) {
-            IconTones.Themed, IconTones.Plain -> mark.sharpUpTo()
-            is IconTones.OfPixels -> listOfNotNull(background.sharpUpTo(), mark.sharpUpTo()).minOrNull()
+        (if (foreground.analysisPixels().all { it == Color.TRANSPARENT }) background else foreground).sharpUpTo
+
+    override fun looks(style: IconStyle): List<IconLook> = tones.keys.toList()
+
+    override fun sharpUpTo(style: IconStyle): Int? =
+        when {
+            !style.colorEnabled -> pictureSharpUpTo
+            tonesOf(style) is IconTones.OfPixels -> listOfNotNull(background.sharpUpTo, untinted.sharpUpTo).minOrNull()
+            else -> mark.sharpUpTo
         }
 
-    override val kind = IconKind.ADAPTIVE
-
-    override fun sharpUpTo(style: IconStyle): Int? = if (style.colorEnabled) markSharpUpTo else pictureSharpUpTo
-
-    override fun draw(style: IconStyle): Bitmap =
-        createBitmap(style.size, style.size).applyCanvas {
-            scaleToSize(style.size)
-            if (style.maskEnabled) clipPath(mask)
-            if (style.colorEnabled) {
-                drawColor(style.backgroundColor)
-                when (tones) {
-                    IconTones.Themed, IconTones.Plain -> drawMark(style.foregroundColor)
-                    is IconTones.OfPixels -> drawBitmap(tones.markBitmap(style), null, Rect(0, 0, side, side), null)
-                }
-            } else {
-                background.draw(this)
-                foreground.draw(this)
+    override fun draw(
+        canvas: Canvas,
+        style: IconStyle,
+    ) {
+        canvas.scaleToSize(style.size, side)
+        if (style.colorEnabled) {
+            canvas.drawColor(style.backgroundColor)
+            when (val tones = tonesOf(style)) {
+                IconTones.Themed, IconTones.Plain -> canvas.drawMark(style.foregroundColor)
+                is IconTones.OfPixels -> canvas.drawBitmap(tones.markBitmap(style), null, Rect(0, 0, side, side), null)
             }
+        } else {
+            background.draw(canvas)
+            foreground.draw(canvas)
         }
+    }
+
+    private fun tonesOf(style: IconStyle): IconTones = tones[style.look] ?: tones.getValue(IconLook.AUTOMATIC)
 
     private fun Canvas.drawMark(color: Int) {
         saveLayer(null, null)
@@ -83,7 +112,7 @@ internal class LayeredArtwork(
         val size = style.size
         val isMarkDark = Color.luminance(style.foregroundColor) < Color.luminance(style.backgroundColor)
         val backgroundBitmap = background.toLayerBitmap(size)
-        val bitmap = mark.toLayerBitmap(size)
+        val bitmap = untinted.toLayerBitmap(size)
         val backgroundRow = IntArray(size)
         val row = IntArray(size)
         for (y in 0 until size) {
@@ -98,40 +127,12 @@ internal class LayeredArtwork(
         return bitmap
     }
 
-    private fun Drawable.toLayerBitmap(size: Int): Bitmap =
+    private fun IconLayer.toLayerBitmap(size: Int): Bitmap =
         createBitmap(size, size).applyCanvas {
-            scaleToSize(size)
+            scaleToSize(size, side)
             draw(this)
         }
 
-    private fun Drawable.analysisPixels(): IntArray =
+    private fun IconLayer.analysisPixels(): IntArray =
         IntArray(TONES_SIZE * TONES_SIZE).also { toLayerBitmap(TONES_SIZE).getPixels(it, 0, TONES_SIZE, 0, 0, TONES_SIZE, TONES_SIZE) }
-
-    /** Scales the canvas instead of the layers: apps set margins in dp, which fit only the natural size of an icon. */
-    private fun Canvas.scaleToSize(size: Int) {
-        val scale = size / side.toFloat()
-        scale(scale, scale)
-    }
-
-    private fun layerBoundsAround(
-        middle: Int,
-        halfWidth: Int,
-    ) = Rect(middle - halfWidth, middle - halfWidth, middle + halfWidth, middle + halfWidth)
-
-    private fun Drawable.placed(): Drawable = apply { bounds = layerBounds }
-
-    /** A copy, so that this drawable keeps the tint its app gave it. */
-    private fun Drawable.withoutTint(): Drawable {
-        val state = constantState ?: return this
-        val copy = state.newDrawable().mutate()
-        copy.setTintList(null)
-        return copy.placed()
-    }
-
-    private fun Drawable.sharpUpTo(): Int? = sharpUpTo(visibleWidth = layerBounds.width() * VISIBLE_SIDE_DP / LAYER_DP.toFloat())
-
-    private companion object {
-        const val LAYER_DP = 108
-        const val VISIBLE_SIDE_DP = 72
-    }
 }

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Copyright 2022-2026 Leonard Lemke
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        https://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingVertical="10dp">
+
+    <de.lemke.geticon.ui.widget.PictureChoiceRow
+        android:id="@+id/shapeRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:gravity="center_vertical"
+        android:minHeight="60dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="15dp"
+        android:text="@string/shape"
+        app:pictureSize="34dp" />
+
+    <androidx.appcompat.widget.SwitchCompat
+        android:id="@+id/color_switch"
+        style="@style/IconPanelName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="60dp"
+        android:paddingHorizontal="24dp"
+        android:text="@string/color" />
+
+    <LinearLayout
+        android:id="@+id/colorButtons"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/colorButtonBackground"
+            style="@style/IconPanelColor"
+            android:paddingStart="24dp"
+            android:paddingEnd="8dp"
+            android:text="@string/commonutils_background" />
+
+        <Button
+            android:id="@+id/colorButtonForeground"
+            style="@style/IconPanelColor"
+            android:paddingStart="0dp"
+            android:paddingEnd="24dp"
+            android:text="@string/commonutils_foreground" />
+
+    </LinearLayout>
+
+    <de.lemke.geticon.ui.widget.PictureChoiceRow
+        android:id="@+id/styleRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="60dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="15dp"
+        android:text="@string/style"
+        android:visibility="gone"
+        app:pictureSize="40dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="24dp">
+
+        <TextView
+            style="@style/IconPanelName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:importantForAccessibility="no"
+            android:text="@string/commonutils_size" />
+
+        <EditText
+            android:id="@+id/size_edittext"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|end"
+            android:hint="@string/commonutils_size"
+            android:importantForAutofill="no"
+            android:inputType="number"
+            android:maxLength="4"
+            android:maxLines="1" />
+
+    </LinearLayout>
+
+    <de.lemke.geticon.ui.widget.SizeSeekBar
+        android:id="@+id/size_seekbar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:contentDescription="@string/commonutils_size"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        app:seslSeekBarMode="expand" />
+
+</LinearLayout>

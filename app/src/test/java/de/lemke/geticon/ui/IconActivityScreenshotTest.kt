@@ -34,6 +34,7 @@ import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.startColorOnPrimaryCheck
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.di.AppCoroutinesModule
+import de.lemke.geticon.domain.model.IconShape
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -88,9 +89,29 @@ class IconActivityScreenshotTest {
     }
 
     @Test
-    fun iconActivity_maskDisabled() {
-        userSettings.maskEnabled = false
-        captureIconScreenshot("src/test/screenshots/icon_mask_disabled.png")
+    fun iconActivity_shapeSquare() {
+        userSettings.iconShape = IconShape.SQUARE
+        captureIconScreenshot("src/test/screenshots/icon_shape_square.png")
+    }
+
+    @Test
+    fun iconActivity_shapeCircle() {
+        userSettings.iconShape = IconShape.CIRCLE
+        captureIconScreenshot("src/test/screenshots/icon_shape_circle.png")
+    }
+
+    @Test
+    @Config(qualifiers = "+w360dp-h640dp")
+    fun iconActivity_smallScreen() {
+        userSettings.colorEnabled = true
+        captureIconScreenshot("src/test/screenshots/icon_small_screen.png")
+    }
+
+    @Test
+    @Config(qualifiers = "+sw800dp-w1280dp-h800dp-land-night")
+    fun iconActivity_tabletLandscape_dark() {
+        userSettings.colorEnabled = true
+        captureIconScreenshot("src/test/screenshots/icon_tablet_landscape_dark.png")
     }
 
     @Test
@@ -113,9 +134,9 @@ class IconActivityScreenshotTest {
 
     @Test
     @Config(qualifiers = "+night")
-    fun iconActivity_maskDisabled_dark() {
-        userSettings.maskEnabled = false
-        captureIconScreenshot("src/test/screenshots/icon_mask_disabled_dark.png")
+    fun iconActivity_shapeSquare_dark() {
+        userSettings.iconShape = IconShape.SQUARE
+        captureIconScreenshot("src/test/screenshots/icon_shape_square_dark.png")
     }
 
     @Test

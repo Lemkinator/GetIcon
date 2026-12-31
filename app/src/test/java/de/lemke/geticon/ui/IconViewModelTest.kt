@@ -37,7 +37,9 @@ import de.lemke.geticon.data.FakeIconRenderer
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
-import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconLook
+import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.ShouldSpec
@@ -72,7 +74,7 @@ class IconViewModelTest : ShouldSpec(
         val defaultStyle =
             IconStyle(
                 size = 512,
-                maskEnabled = true,
+                shape = IconShape.PHONE,
                 colorEnabled = false,
                 foregroundColor = -1,
                 backgroundColor = 0xFF0381FE.toInt(),
@@ -134,9 +136,9 @@ class IconViewModelTest : ShouldSpec(
                 verify(exactly = 0) { spyPreferences.getString(any(), any()) }
             }
 
-            should("onMaskChanged renders nothing when applicationInfo is null") {
+            should("onShapeSelected renders nothing when applicationInfo is null") {
                 val viewModel = buildViewModel(appInfo = null)
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 renderer.loaded shouldBe emptyList()
                 appIcon.previews shouldBe emptyList()
             }
@@ -166,11 +168,11 @@ class IconViewModelTest : ShouldSpec(
                 appIcon.renders shouldBe emptyList()
             }
 
-            should("hold the kind, the preview and the sharp size of the icon after init") {
-                appIcon.kind = IconKind.MASKABLE
+            should("hold the placeholder mark, the preview and the sharp size of the icon after init") {
+                appIcon.isPlaceholder = true
                 appIcon.sharpUpTo = 288
                 val viewModel = buildViewModel(appInfo)
-                viewModel.state.value.kind shouldBe IconKind.MASKABLE
+                viewModel.state.value.isPlaceholder shouldBe true
                 viewModel.state.value.preview shouldBe preview
                 viewModel.state.value.sharpUpTo shouldBe 288
             }
@@ -194,15 +196,151 @@ class IconViewModelTest : ShouldSpec(
                 viewModel.state.value.appName shouldBe "Example"
                 viewModel.state.value.preview shouldBe null
                 viewModel.state.value.style shouldBe defaultStyle.copy(size = 192, colorEnabled = true)
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 renderer.gate?.complete(Unit)
-                viewModel.state.value.style shouldBe defaultStyle.copy(size = 192, colorEnabled = true, maskEnabled = false)
-                appIcon.previews shouldBe listOf(previewStyle.copy(colorEnabled = true, maskEnabled = false))
+                viewModel.state.value.style shouldBe defaultStyle.copy(size = 192, colorEnabled = true, shape = IconShape.SQUARE)
+                appIcon.previews shouldBe listOf(previewStyle.copy(colorEnabled = true, shape = IconShape.SQUARE))
+            }
+
+            should("offer the shapes of this phone") {
+                renderer.shapes = listOf(IconShape.PHONE, IconShape.SQUARE)
+                buildViewModel(appInfo).state.value.shapes shouldBe listOf(IconShape.PHONE, IconShape.SQUARE)
+            }
+
+            should("show the shape of the phone for a stored shape it does not offer, and keep the stored one") {
+                renderer.shapes = listOf(IconShape.PHONE, IconShape.SQUARE)
+                userSettings.iconShape = IconShape.CIRCLE
+                buildViewModel(appInfo).state.value.style shouldBe defaultStyle
+                userSettings.iconShape shouldBe IconShape.CIRCLE
+            }
+
+            should("start with the original icon and offer the sources that the icon has") {
+                appIcon.sources = IconSource.entries
+                val state = buildViewModel(appInfo).state.value
+                state.source shouldBe IconSource.ORIGINAL
+                state.sources shouldBe listOf(IconSource.ORIGINAL, IconSource.HOME_SCREEN)
+                state.showsSourceSwitch shouldBe true
+            }
+
+            should("show no switch for one source or before the first picture") {
+                buildViewModel(appInfo).state.value.showsSourceSwitch shouldBe false
+                appIcon.sources = IconSource.entries
+                appIcon.gate = CompletableDeferred()
+                buildViewModel(appInfo).state.value.showsSourceSwitch shouldBe false
+            }
+
+            should("draw and export the home screen icon after its choice") {
+                appIcon.sources = IconSource.entries
+                val viewModel = buildViewModel(appInfo)
+                viewModel.onSourceSelected(IconSource.HOME_SCREEN)
+                viewModel.onSave()
+                appIcon.previewSources shouldBe listOf(IconSource.ORIGINAL, IconSource.HOME_SCREEN)
+                appIcon.renderSources shouldBe listOf(IconSource.HOME_SCREEN)
+            }
+
+            should("keep the source in the saved state of the page only") {
+                appIcon.sources = IconSource.entries
+                val handle = handleOf(appInfo)
+                buildViewModel(handle = handle).onSourceSelected(IconSource.HOME_SCREEN)
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.HOME_SCREEN
+                buildViewModel(appInfo).state.value.source shouldBe IconSource.ORIGINAL
+                appIcon.sources = listOf(IconSource.ORIGINAL)
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.ORIGINAL
+            }
+
+            should("draw one small picture for each look only with color") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                val viewModel = buildViewModel(appInfo)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC), StyleChoice(IconLook.CONTRAST))
+                viewModel.onColorChanged(true)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC, icon), StyleChoice(IconLook.CONTRAST, icon))
+                val small = defaultStyle.copy(size = 156, colorEnabled = true)
+                appIcon.renders shouldBe listOf(small, small.copy(look = IconLook.CONTRAST))
+            }
+
+            should("draw the small pictures again only for another shape or color") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                userSettings.colorEnabled = true
+                val viewModel = buildViewModel(appInfo)
+                viewModel.onLookSelected(IconLook.CONTRAST)
+                viewModel.onSizeChanged(300)
+                viewModel.onColorChanged(false)
+                viewModel.onColorChanged(true)
+                appIcon.renders.size shouldBe 2
+                viewModel.onShapeSelected(IconShape.CIRCLE)
+                appIcon.renders.size shouldBe 4
+                viewModel.onForegroundColorChanged(0xFF00FF00.toInt())
+                appIcon.renders.size shouldBe 6
+            }
+
+            should("keep the styles with their pictures until the pictures of another shape are drawn") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST, IconLook.BRIGHTNESS)
+                appIcon.looksOfShapes[IconShape.CIRCLE] = listOf(IconLook.AUTOMATIC, IconLook.BRIGHTNESS)
+                userSettings.colorEnabled = true
+                val viewModel = buildViewModel(appInfo)
+                val previewGate = CompletableDeferred<Unit>()
+                val pictureGate = CompletableDeferred<Unit>()
+                appIcon.gate = previewGate
+                viewModel.onShapeSelected(IconShape.CIRCLE)
+                appIcon.gate = pictureGate
+                previewGate.complete(Unit)
+                appIcon.renders.last().shape shouldBe IconShape.CIRCLE
+                viewModel.state.value.styles shouldBe
+                    listOf(
+                        StyleChoice(IconLook.AUTOMATIC, icon),
+                        StyleChoice(IconLook.CONTRAST, icon),
+                        StyleChoice(IconLook.BRIGHTNESS, icon),
+                    )
+                pictureGate.complete(Unit)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC, icon), StyleChoice(IconLook.BRIGHTNESS, icon))
+            }
+
+            should("offer the first styles together with the preview, before their pictures are drawn") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                userSettings.colorEnabled = true
+                val previewGate = CompletableDeferred<Unit>()
+                val pictureGate = CompletableDeferred<Unit>()
+                appIcon.gate = previewGate
+                val viewModel = buildViewModel(appInfo)
+                appIcon.gate = pictureGate
+                previewGate.complete(Unit)
+                viewModel.state.value.preview shouldBe preview
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC), StyleChoice(IconLook.CONTRAST))
+                pictureGate.complete(Unit)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC, icon), StyleChoice(IconLook.CONTRAST, icon))
+            }
+
+            should("draw no small pictures for one look") {
+                userSettings.colorEnabled = true
+                buildViewModel(appInfo).state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC))
+                appIcon.renders shouldBe emptyList()
+            }
+
+            should("keep the chosen look while another shape does not offer it") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                appIcon.looksOfShapes[IconShape.CIRCLE] = listOf(IconLook.AUTOMATIC)
+                userSettings.colorEnabled = true
+                val viewModel = buildViewModel(appInfo)
+                viewModel.onLookSelected(IconLook.CONTRAST)
+                viewModel.onShapeSelected(IconShape.CIRCLE)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC))
+                viewModel.onShapeSelected(IconShape.SQUARE)
+                viewModel.state.value.styles shouldBe listOf(StyleChoice(IconLook.AUTOMATIC, icon), StyleChoice(IconLook.CONTRAST, icon))
+                viewModel.state.value.style.look shouldBe IconLook.CONTRAST
+            }
+
+            should("keep the look in the saved state of the page only") {
+                val handle = handleOf(appInfo)
+                buildViewModel(handle = handle).onLookSelected(IconLook.BRIGHTNESS)
+                buildViewModel(handle = handle)
+                    .state.value.style.look shouldBe IconLook.BRIGHTNESS
+                buildViewModel(appInfo)
+                    .state.value.style.look shouldBe IconLook.AUTOMATIC
             }
 
             should("load the icon once for several changes") {
                 val viewModel = buildViewModel(appInfo)
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 viewModel.onColorChanged(true)
                 viewModel.onForegroundColorChanged(0xFF00FF00.toInt())
                 renderer.loaded shouldBe listOf(appInfo)
@@ -238,7 +376,7 @@ class IconViewModelTest : ShouldSpec(
                 renderer.label = "Example"
                 val viewModel = buildViewModel(appInfo)
                 renderer.label = "Renamed"
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 renderer.labeled shouldBe listOf(appInfo)
                 viewModel.state.value.appName shouldBe "Example"
             }
@@ -253,11 +391,11 @@ class IconViewModelTest : ShouldSpec(
                 viewModel.state.value.recentBackgroundColors shouldBe defaultBackgroundColors
             }
 
-            should("onMaskChanged previews the icon unmasked") {
+            should("onShapeSelected previews the icon in the shape") {
                 val viewModel = buildViewModel(appInfo)
-                viewModel.onMaskChanged(false)
-                viewModel.state.value.style shouldBe defaultStyle.copy(maskEnabled = false)
-                appIcon.previews.last() shouldBe previewStyle.copy(maskEnabled = false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
+                viewModel.state.value.style shouldBe defaultStyle.copy(shape = IconShape.SQUARE)
+                appIcon.previews.last() shouldBe previewStyle.copy(shape = IconShape.SQUARE)
             }
 
             should("onColorChanged previews the icon tinted") {
@@ -320,10 +458,10 @@ class IconViewModelTest : ShouldSpec(
                 appIcon.previews.last() shouldBe previewStyle.copy(backgroundColor = newColor)
             }
 
-            should("onMaskChanged writes maskEnabled to userSettings") {
+            should("onShapeSelected writes the shape to userSettings") {
                 val viewModel = buildViewModel(appInfo)
-                viewModel.onMaskChanged(false)
-                userSettings.maskEnabled shouldBe false
+                viewModel.onShapeSelected(IconShape.SQUARE)
+                userSettings.iconShape shouldBe IconShape.SQUARE
             }
 
             should("onColorChanged writes colorEnabled to userSettings") {
@@ -383,7 +521,7 @@ class IconViewModelTest : ShouldSpec(
                     appIcon.failure = failure
                     viewModel.exit.test {
                         awaitItem() shouldBe IconExit.None
-                        viewModel.onMaskChanged(false)
+                        viewModel.onShapeSelected(IconShape.SQUARE)
                         awaitItem() shouldBe IconExit.GenerateFailed
                     }
                 }
@@ -429,7 +567,7 @@ class IconViewModelTest : ShouldSpec(
                 appIcon.failure = RuntimeException("crash")
                 val viewModel = buildViewModel(appInfo)
                 viewModel.onExitHandled(IconExit.GenerateFailed)
-                viewModel.onMaskChanged(false)
+                viewModel.onShapeSelected(IconShape.SQUARE)
                 viewModel.exit.value shouldBe IconExit.GenerateFailed
             }
 

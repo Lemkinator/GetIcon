@@ -21,7 +21,7 @@
     <string name="commonutils_oobe2_title">Ihre App-Icons</string>
     <string name="commonutils_oobe2_summary">Speichern oder teilen Sie die Icons Ihrer Apps.</string>
     <string name="commonutils_oobe3_title">Ihr Stil</string>
-    <string name="commonutils_oobe3_summary">Wählen Sie die Größe und bei vielen Icons auch Form und Farben.</string>
+    <string name="commonutils_oobe3_summary">Wählen Sie Größe, Form und Farben.</string>
 
     <!--Other-->
     <string name="error_icon_generation_failed">Icon konnte nicht generiert werden</string>
@@ -30,11 +30,25 @@
     <string name="extract_icon_from_apk">Icon aus APK extrahieren</string>
     <string name="app_icon">App-Icon</string>
     <string name="app_icon_of">Icon von %1$s</string>
+    <string name="style">Stil</string>
+    <string name="style_of">Stil %1$d von %2$d</string>
+    <string name="style_automatic_of">Stil %1$d von %2$d, automatisch</string>
     <string name="size_sharp">%1$d × %1$d px · scharf</string>
     <string name="size_blurry_above">%1$d × %1$d px · unscharf über %2$d px</string>
+    <plurals name="size_pixels">
+        <item quantity="one">%1$d Pixel</item>
+        <item quantity="other">%1$d Pixel</item>
+    </plurals>
 
     <string name="color">Farbe</string>
-    <string name="masked">Maskiert</string>
+    <string name="icon_source_original">Original</string>
+    <string name="icon_source_home_screen">Startbildschirm</string>
+    <string name="shape">Form</string>
+    <string name="shape_phone">Form des Telefons</string>
+    <string name="shape_circle">Kreis</string>
+    <string name="shape_rounded">Abgerundetes Quadrat</string>
+    <string name="shape_square">Quadrat</string>
+    <string name="shape_squircle">Squircle</string>
     <string name="search_apps">Apps suchen</string>
     <string name="error_app_not_found">App nicht gefunden</string>
     <string name="error_no_valid_file_selected">Keine gültige Datei ausgewählt</string>

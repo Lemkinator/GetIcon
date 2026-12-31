@@ -224,7 +224,8 @@ class MainActivityScreenshotTest {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bgColor }
         canvas.drawPath(squirclePath(), paint)
         val iconPad = size / 4
-        AppCompatResources.getDrawable(context, iconResId)?.apply {
+        // Without mutate() the drawer scales down the bitmap that this larger drawing leaves in the shared state.
+        AppCompatResources.getDrawable(context, iconResId)?.mutate()?.apply {
             setBounds(iconPad, iconPad, size - iconPad, size - iconPad)
             setTint(Color.WHITE)
             draw(canvas)

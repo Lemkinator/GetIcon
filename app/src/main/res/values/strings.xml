@@ -28,7 +28,7 @@
     <string name="commonutils_oobe2_title" tools:ignore="UnusedResources">Your app icons</string>
     <string name="commonutils_oobe2_summary" tools:ignore="UnusedResources">Save or share the icons of your apps.</string>
     <string name="commonutils_oobe3_title" tools:ignore="UnusedResources">Your style</string>
-    <string name="commonutils_oobe3_summary" tools:ignore="UnusedResources">Choose the size and, for many icons, the shape and colors.</string>
+    <string name="commonutils_oobe3_summary" tools:ignore="UnusedResources">Choose the size, shape and colors.</string>
     <string name="error_icon_generation_failed">Failed to generate icon</string>
     <string name="memory_leaks" translatable="false">Memory leaks</string>
     <string name="long_press_icon_to_copy_to_clipboard">Long press icon to copy to clipboard</string>
@@ -36,11 +36,25 @@
     <string name="extract_icon_from_apk">Extract icon from APK</string>
     <string name="app_icon">App icon</string>
     <string name="app_icon_of">%1$s icon</string>
+    <string name="style">Style</string>
+    <string name="style_of">Style %1$d of %2$d</string>
+    <string name="style_automatic_of">Style %1$d of %2$d, automatic</string>
     <string name="size_sharp">%1$d × %1$d px · sharp</string>
     <string name="size_blurry_above">%1$d × %1$d px · blurry above %2$d px</string>
+    <plurals name="size_pixels">
+        <item quantity="one">%1$d pixel</item>
+        <item quantity="other">%1$d pixels</item>
+    </plurals>
 
     <string name="color">Color</string>
-    <string name="masked">Masked</string>
+    <string name="icon_source_original">Original</string>
+    <string name="icon_source_home_screen">Home screen</string>
+    <string name="shape">Shape</string>
+    <string name="shape_phone">Phone shape</string>
+    <string name="shape_circle">Circle</string>
+    <string name="shape_rounded">Rounded square</string>
+    <string name="shape_square">Square</string>
+    <string name="shape_squircle">Squircle</string>
     <string name="search_apps">Search Apps</string>
     <string name="error_app_not_found">App not found</string>
     <string name="error_no_valid_file_selected">No valid file selected</string>

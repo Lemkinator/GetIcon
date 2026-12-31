@@ -17,10 +17,9 @@
 package de.lemke.geticon.data
 
 import android.graphics.Bitmap
-import android.graphics.drawable.Drawable
-import androidx.core.graphics.drawable.toBitmap
-import androidx.core.graphics.scale
-import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconLook
+import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -29,82 +28,76 @@ import kotlinx.coroutines.withContext
 
 /** One loaded app icon. */
 interface AppIcon {
-    val kind: IconKind
+    /** Whether this is the generic file picture of an app whose icon did not load. It takes no shape and no colors. */
+    val isPlaceholder: Boolean
+
+    /** The sources whose pictures differ, the original first. */
+    val sources: List<IconSource>
+
+    /** The looks whose colored pictures differ in the shape of [style], the automatic one first. */
+    fun looks(
+        source: IconSource,
+        style: IconStyle,
+    ): List<IconLook>
 
     /** The largest size at which the icon stays sharp in [style], or null when it is sharp at every size. */
-    fun sharpUpTo(style: IconStyle): Int?
+    fun sharpUpTo(
+        source: IconSource,
+        style: IconStyle,
+    ): Int?
 
-    /** Draws the icon in [style] for the screen; the size of [style] plays no part. */
-    suspend fun preview(style: IconStyle): Bitmap
+    /** Draws the icon in [style] for the screen, on a checkerboard where it is transparent; the size of [style] plays no part. */
+    suspend fun preview(
+        source: IconSource,
+        style: IconStyle,
+    ): Bitmap
 
     /** Draws the icon in [style] at its size. */
-    suspend fun render(style: IconStyle): Bitmap
+    suspend fun render(
+        source: IconSource,
+        style: IconStyle,
+    ): Bitmap
 }
 
-/** Draws [artwork] on [dispatcher], one bitmap at a time, because drawables are not thread-safe. */
+/** Draws [artworks] on [dispatcher], one bitmap at a time, because drawables are not thread-safe. */
 internal class DefaultAppIcon(
-    private val artwork: IconArtwork,
+    private val artworks: Map<IconSource, IconArtwork>,
     private val previewSize: Int,
+    override val isPlaceholder: Boolean,
     private val dispatcher: CoroutineDispatcher,
 ) : AppIcon {
     private val mutex = Mutex()
 
-    override val kind: IconKind = artwork.kind
+    override val sources: List<IconSource> = artworks.keys.toList()
 
-    override fun sharpUpTo(style: IconStyle): Int? = artwork.sharpUpTo(style)
+    override fun looks(
+        source: IconSource,
+        style: IconStyle,
+    ): List<IconLook> = artworks.getValue(source).looks(style.supported())
 
-    override suspend fun preview(style: IconStyle): Bitmap = render(style.copy(size = previewSize))
+    override fun sharpUpTo(
+        source: IconSource,
+        style: IconStyle,
+    ): Int? = artworks.getValue(source).sharpUpTo(style.supported())
 
-    override suspend fun render(style: IconStyle): Bitmap = withContext(dispatcher) { mutex.withLock { drawSmoothly(style) } }
+    override suspend fun preview(
+        source: IconSource,
+        style: IconStyle,
+    ): Bitmap = draw(source, style.copy(size = previewSize), showsTransparency = true)
 
-    /** Draws a small size larger and halves it: one large step down skips pixels of the bitmaps, which leaves hard edges. */
-    private fun drawSmoothly(style: IconStyle): Bitmap {
-        var size = style.size
-        val detailedSize = artwork.detailedSize(style)
-        while (size < detailedSize) size *= 2
-        var bitmap = artwork.draw(style.copy(size = size))
-        while (bitmap.width > style.size) bitmap = bitmap.scale(bitmap.width / 2, bitmap.height / 2)
-        return bitmap
-    }
-}
+    override suspend fun render(
+        source: IconSource,
+        style: IconStyle,
+    ): Bitmap = draw(source, style, showsTransparency = false)
 
-/** The visible side of a layered icon on a screen with the highest density. */
-private const val FULL_DETAIL_SIZE = 288
+    private suspend fun draw(
+        source: IconSource,
+        style: IconStyle,
+        showsTransparency: Boolean,
+    ): Bitmap =
+        withContext(dispatcher) {
+            mutex.withLock { artworks.getValue(source).toBitmap(style.supported(), showsTransparency) }
+        }
 
-/** The pictures an app icon consists of. [sharpUpTo] never touches a drawable, so it is safe while [draw] runs. */
-internal sealed interface IconArtwork {
-    val kind: IconKind
-
-    /** From this size on, a drawing in [style] in one step loses no visible detail. */
-    fun detailedSize(style: IconStyle): Int = FULL_DETAIL_SIZE
-
-    fun sharpUpTo(style: IconStyle): Int?
-
-    fun draw(style: IconStyle): Bitmap
-}
-
-/** An icon without layers, and its version in the shape of the icon tray if the phone has one. */
-internal class FlatArtwork(
-    private val drawable: Drawable,
-    private val trayIcon: Drawable?,
-) : IconArtwork {
-    private val sharpUpTo = drawable.sharpUpTo()
-    private val trayIconSharpUpTo = trayIcon?.sharpUpTo()
-
-    override val kind = if (trayIcon == null) IconKind.LEGACY else IconKind.MASKABLE
-
-    override fun detailedSize(style: IconStyle): Int = minOf(FULL_DETAIL_SIZE, sharpUpTo(style) ?: FULL_DETAIL_SIZE)
-
-    override fun sharpUpTo(style: IconStyle): Int? = if (style.maskEnabled && trayIcon != null) trayIconSharpUpTo else sharpUpTo
-
-    override fun draw(style: IconStyle): Bitmap = (trayIcon?.takeIf { style.maskEnabled } ?: drawable).toBitmap(style.size, style.size)
-
-    private fun Drawable.sharpUpTo(): Int? {
-        setBounds(0, 0, MEASURED_SIDE, MEASURED_SIDE)
-        return sharpUpTo(visibleWidth = MEASURED_SIDE.toFloat())
-    }
-
-    private companion object {
-        const val MEASURED_SIDE = 1024
-    }
+    private fun IconStyle.supported() = if (isPlaceholder) copy(shape = IconShape.SQUARE, colorEnabled = false) else this
 }

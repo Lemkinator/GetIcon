@@ -16,20 +16,46 @@
 
 package de.lemke.geticon.domain.model
 
+/** The outline of an icon. [key] stands in the settings, [fileSuffix] in the name of an exported file. */
+enum class IconShape(
+    val key: String,
+    val fileSuffix: String,
+) {
+    /** The shape this phone gives to all icons. */
+    PHONE("phone", "mask"),
+    CIRCLE("circle", "circle"),
+    ROUNDED("rounded", "rounded"),
+    SQUARE("square", "default"),
+    SQUIRCLE("squircle", "squircle"),
+}
+
+/** Where the picture of an icon comes from. */
+enum class IconSource {
+    /** The icon the app ships, in its best quality. */
+    ORIGINAL,
+
+    /** The icon as this phone shows it, for example with a theme. */
+    HOME_SCREEN,
+}
+
+/** How a colored icon gets its one-color mark. */
+enum class IconLook {
+    /** The mark that fits the icon best. */
+    AUTOMATIC,
+
+    /** What differs from the ground of the icon. */
+    CONTRAST,
+
+    /** The bright or dark parts of the icon. */
+    BRIGHTNESS,
+}
+
+/** An icon without the chosen [look] takes [IconLook.AUTOMATIC]. */
 data class IconStyle(
     val size: Int,
-    val maskEnabled: Boolean,
+    val shape: IconShape,
     val colorEnabled: Boolean,
     val foregroundColor: Int,
     val backgroundColor: Int,
+    val look: IconLook = IconLook.AUTOMATIC,
 )
-
-/** What an app icon supports: a mask needs an adaptive or tray-masked icon, a tint needs adaptive layers. */
-enum class IconKind(
-    val canMask: Boolean,
-    val canTint: Boolean,
-) {
-    ADAPTIVE(canMask = true, canTint = true),
-    MASKABLE(canMask = true, canTint = false),
-    LEGACY(canMask = false, canTint = false),
-}

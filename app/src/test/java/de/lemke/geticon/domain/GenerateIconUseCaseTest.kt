@@ -19,6 +19,8 @@ package de.lemke.geticon.domain
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import de.lemke.geticon.data.FakeAppIcon
+import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ShouldSpec
@@ -30,30 +32,41 @@ class GenerateIconUseCaseTest : ShouldSpec(
     {
         val bitmap = mockk<Bitmap>()
         val app = ApplicationInfo().apply { packageName = "com.example.app" }
-        val style = IconStyle(size = 256, maskEnabled = true, colorEnabled = false, foregroundColor = -1, backgroundColor = -16547330)
+        val style = IconStyle(size = 256, shape = IconShape.PHONE, colorEnabled = false, foregroundColor = -1, backgroundColor = -16547330)
         val generateIcon = GenerateIconUseCase
 
         should("return the rendered icon with its export file name") {
             val icon = FakeAppIcon(bitmap, preview = mockk())
-            generateIcon(app, icon, style) shouldBe GeneratedIcon(bitmap, "com.example.app_mask")
+            generateIcon(app, icon, IconSource.ORIGINAL, style) shouldBe GeneratedIcon(bitmap, "com.example.app_mask")
             icon.renders shouldBe listOf(style)
         }
 
-        listOf(
-            Triple(true, false, "com.example.app_mask"),
-            Triple(false, false, "com.example.app_default"),
-            Triple(true, true, "com.example.app_mask_mono"),
-            Triple(false, true, "com.example.app_default_mono"),
-        ).forEach { (mask, color, fileName) ->
-            should("name the export file $fileName for mask=$mask color=$color") {
-                val icon = generateIcon(app, FakeAppIcon(bitmap), style.copy(maskEnabled = mask, colorEnabled = color))
-                icon.fileName shouldBe fileName
+        mapOf(
+            IconShape.PHONE to "mask",
+            IconShape.CIRCLE to "circle",
+            IconShape.ROUNDED to "rounded",
+            IconShape.SQUARE to "default",
+            IconShape.SQUIRCLE to "squircle",
+        ).forEach { (shape, suffix) ->
+            should("name the export file of the shape $shape with $suffix") {
+                val named = style.copy(shape = shape)
+                generateIcon(app, FakeAppIcon(bitmap), IconSource.ORIGINAL, named).fileName shouldBe "com.example.app_$suffix"
+                generateIcon(app, FakeAppIcon(bitmap), IconSource.ORIGINAL, named.copy(colorEnabled = true)).fileName shouldBe
+                    "com.example.app_${suffix}_mono"
             }
+        }
+
+        should("mark the home screen icon at the end of the file name") {
+            val icon = FakeAppIcon(bitmap)
+            generateIcon(app, icon, IconSource.HOME_SCREEN, style).fileName shouldBe "com.example.app_mask_home"
+            generateIcon(app, icon, IconSource.HOME_SCREEN, style.copy(colorEnabled = true)).fileName shouldBe
+                "com.example.app_mask_mono_home"
+            icon.renderSources shouldBe listOf(IconSource.HOME_SCREEN, IconSource.HOME_SCREEN)
         }
 
         should("propagate a render failure") {
             val icon = FakeAppIcon(bitmap).apply { failure = IOException("render failed") }
-            shouldThrow<IOException> { generateIcon(app, icon, style) }.message shouldBe "render failed"
+            shouldThrow<IOException> { generateIcon(app, icon, IconSource.ORIGINAL, style) }.message shouldBe "render failed"
         }
     },
 )

@@ -19,6 +19,7 @@ package de.lemke.geticon.domain
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import de.lemke.geticon.data.AppIcon
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 
 data class GeneratedIcon(
@@ -31,11 +32,17 @@ object GenerateIconUseCase {
     suspend operator fun invoke(
         applicationInfo: ApplicationInfo,
         icon: AppIcon,
+        source: IconSource,
         style: IconStyle,
-    ): GeneratedIcon = GeneratedIcon(icon.render(style), fileName(applicationInfo.packageName, style))
+    ): GeneratedIcon = GeneratedIcon(icon.render(source, style), fileName(applicationInfo.packageName, source, style))
 
     private fun fileName(
         packageName: String,
+        source: IconSource,
         style: IconStyle,
-    ): String = "${packageName}_${if (style.maskEnabled) "mask" else "default"}${if (style.colorEnabled) "_mono" else ""}"
+    ): String {
+        val color = if (style.colorEnabled) "_mono" else ""
+        val home = if (source == IconSource.HOME_SCREEN) "_home" else ""
+        return "${packageName}_${style.shape.fileSuffix}$color$home"
+    }
 }

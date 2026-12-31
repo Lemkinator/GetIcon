@@ -39,7 +39,9 @@ import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.domain.GenerateIconUseCase
 import de.lemke.geticon.domain.GeneratedIcon
-import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconLook
+import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import java.io.File
 import javax.inject.Inject
@@ -56,24 +58,37 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** A look to choose in the row "Style" with its small colored [picture], or null until that is drawn. */
+data class StyleChoice(
+    val look: IconLook,
+    val picture: Bitmap? = null,
+)
+
 data class IconUiState(
     val preview: Bitmap? = null,
     val appName: String = "",
     val style: IconStyle =
         IconStyle(
             size = DEFAULT_ICON_SIZE,
-            maskEnabled = true,
+            shape = IconShape.PHONE,
             colorEnabled = false,
             foregroundColor = DEFAULT_FOREGROUND_COLOR,
             backgroundColor = DEFAULT_BACKGROUND_COLOR,
         ),
-    val kind: IconKind = IconKind.ADAPTIVE,
+    val shapes: List<IconShape> = listOf(IconShape.PHONE),
+    val source: IconSource = IconSource.ORIGINAL,
+    val sources: List<IconSource> = listOf(IconSource.ORIGINAL),
+    val styles: List<StyleChoice> = listOf(StyleChoice(IconLook.AUTOMATIC)),
+    val isPlaceholder: Boolean = false,
     val sharpUpTo: Int? = null,
     val recentForegroundColors: List<Int> = listOf(DEFAULT_FOREGROUND_COLOR),
     val recentBackgroundColors: List<Int> = listOf(DEFAULT_BACKGROUND_COLOR),
 ) {
     /** The size above which the icon gets blurry, or null while the chosen size is sharp. */
     val blurryAbove: Int? get() = sharpUpTo?.takeIf { style.size > it }
+
+    /** The switch arrives together with the first picture, so that nothing moves later. */
+    val showsSourceSwitch: Boolean get() = preview != null && sources.size > 1
 }
 
 /** Whether the screen must close. The activity shows a [Reason], finishes and then reports it handled. */
@@ -89,7 +104,7 @@ sealed interface IconExit {
 
 @HiltViewModel
 class IconViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val userSettings: UserSettings,
     private val renderer: IconRenderer,
     private val exporter: BitmapExporter,
@@ -128,10 +143,17 @@ class IconViewModel @Inject constructor(
         return runCatchingContained {
             showStoredSettings(appInfo)
             renderer.load(appInfo)
-        }.onSuccess { icon -> state.update { it.copy(kind = icon.kind) } }
+        }.onSuccess { icon -> state.update { it.loaded(icon) } }
             .onFailure { exitWith(IconExit.GenerateFailed) }
             .getOrNull()
     }
+
+    private fun IconUiState.loaded(icon: AppIcon) =
+        copy(
+            isPlaceholder = icon.isPlaceholder,
+            sources = icon.sources,
+            source = savedStateHandle.get<IconSource>(KEY_SOURCE)?.takeIf { it in icon.sources } ?: IconSource.ORIGINAL,
+        )
 
     private fun isDeletedImport(appInfo: ApplicationInfo): Boolean {
         val sourceFile = File(appInfo.sourceDir ?: return false)
@@ -147,28 +169,63 @@ class IconViewModel @Inject constructor(
                 style =
                     IconStyle(
                         size = userSettings.iconSize,
-                        maskEnabled = userSettings.maskEnabled,
+                        shape = userSettings.iconShape.takeIf { it in renderer.shapes } ?: IconShape.PHONE,
                         colorEnabled = userSettings.colorEnabled,
                         foregroundColor = recentForegroundColors.first(),
                         backgroundColor = recentBackgroundColors.first(),
+                        look = savedStateHandle[KEY_LOOK] ?: IconLook.AUTOMATIC,
                     ),
+                shapes = renderer.shapes,
                 recentForegroundColors = recentForegroundColors,
                 recentBackgroundColors = recentBackgroundColors,
             )
     }
 
-    /** Draws one preview at a time; a change of the size draws none, and only the latest change during a drawing draws one. */
+    /**
+     * Draws one preview at a time; a change of the size draws none, and only the latest change during a drawing draws one.
+     * A row of styles that is there stays until all pictures of the next one are drawn.
+     */
     private suspend fun showPreviews(icon: AppIcon) {
-        state.map { it.style.copy(size = 0) }.distinctUntilChanged().collect { style ->
-            runCatchingContained { icon.preview(style) }
-                .onSuccess { preview -> state.update { it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(style)) } }
-                .onFailure { exitWith(IconExit.GenerateFailed) }
+        var drawnStyle: Pair<IconSource, IconStyle>? = null
+        var drawnChoices = emptyList<StyleChoice>()
+        state.map { it.source to it.style.copy(size = 0) }.distinctUntilChanged().collect { (source, style) ->
+            runCatchingContained {
+                val preview = icon.preview(source, style)
+                val looks = icon.looks(source, style)
+                val smallStyle = style.copy(size = STYLE_PREVIEW_SIZE, colorEnabled = true, look = IconLook.AUTOMATIC)
+                val isDrawn = drawnStyle == source to smallStyle
+                val needsPictures = style.colorEnabled && looks.size > 1 && !isDrawn
+                state.update {
+                    val styles =
+                        when {
+                            isDrawn -> drawnChoices
+                            needsPictures && it.styles.size > 1 -> it.styles
+                            else -> looks.map { look -> StyleChoice(look) }
+                        }
+                    it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(source, style), styles = styles)
+                }
+                if (needsPictures) {
+                    drawnChoices = looks.map { StyleChoice(it, icon.render(source, smallStyle.copy(look = it))) }
+                    drawnStyle = source to smallStyle
+                    state.update { it.copy(styles = drawnChoices) }
+                }
+            }.onFailure { exitWith(IconExit.GenerateFailed) }
         }
     }
 
-    fun onMaskChanged(enabled: Boolean) {
-        userSettings.maskEnabled = enabled
-        updateStyle { copy(maskEnabled = enabled) }
+    fun onSourceSelected(source: IconSource) {
+        savedStateHandle[KEY_SOURCE] = source
+        state.update { it.copy(source = source) }
+    }
+
+    fun onLookSelected(look: IconLook) {
+        savedStateHandle[KEY_LOOK] = look
+        updateStyle { copy(look = look) }
+    }
+
+    fun onShapeSelected(shape: IconShape) {
+        userSettings.iconShape = shape
+        updateStyle { copy(shape = shape) }
     }
 
     fun onColorChanged(enabled: Boolean) {
@@ -253,10 +310,16 @@ class IconViewModel @Inject constructor(
     private suspend fun generate(): GeneratedIcon? {
         val icon = loadedIcon.await()
         if (applicationInfo == null || icon == null) return null
-        return runCatchingContained { GenerateIconUseCase(applicationInfo, icon, state.value.style) }.getOrNull()
+        return runCatchingContained { state.value.run { GenerateIconUseCase(applicationInfo, icon, source, style) } }.getOrNull()
     }
 
     private fun updateStyle(transform: IconStyle.() -> IconStyle) {
         state.update { it.copy(style = it.style.transform()) }
+    }
+
+    private companion object {
+        const val KEY_SOURCE = "source"
+        const val KEY_LOOK = "look"
+        const val STYLE_PREVIEW_SIZE = 156
     }
 }

@@ -23,6 +23,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import de.lemke.commonutils.HiltTestRule
 import de.lemke.geticon.data.UserSettings
+import de.lemke.geticon.domain.model.IconShape
 import javax.inject.Inject
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -55,13 +56,13 @@ class TestFixturesModuleInstallationTest {
     @Test
     fun `injected settings do not write through to production SharedPreferences`() {
         val productionPrefs = PreferenceManager.getDefaultSharedPreferences(ApplicationProvider.getApplicationContext())
-        val maskEnabledBefore = productionPrefs.all["maskEnabled"]
-        settings.maskEnabled = !(maskEnabledBefore as? Boolean ?: false)
+        val iconShapeBefore = productionPrefs.all["iconShape"]
+        settings.iconShape = if (iconShapeBefore == "circle") IconShape.SQUARE else IconShape.CIRCLE
         assertEquals(
-            "maskEnabled changed in production SharedPreferences - TestSettingsModule (src/testFixtures) was " +
+            "iconShape changed in production SharedPreferences - TestSettingsModule (src/testFixtures) was " +
                 "NOT installed; production SettingsProvideModule won instead",
-            maskEnabledBefore,
-            productionPrefs.all["maskEnabled"],
+            iconShapeBefore,
+            productionPrefs.all["iconShape"],
         )
     }
 }

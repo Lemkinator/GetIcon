@@ -27,19 +27,30 @@ import android.graphics.Insets
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Environment
+import android.os.Looper
+import android.provider.Settings
 import android.text.Spanned
 import android.text.style.TextAppearanceSpan
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
-import androidx.appcompat.widget.SeslSeekBar
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.IntentCompat
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.os.bundleOf
+import androidx.core.view.children
 import androidx.core.view.drawToBitmap
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.ViewModelProvider
@@ -47,7 +58,6 @@ import androidx.picker3.app.SeslColorPickerDialog
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.pressImeActionButton
 import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.matcher.ViewMatchers.withId
@@ -82,8 +92,14 @@ import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_BACKGROUND_COLOR
 import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.IconRendererModule
-import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.domain.model.IconLook
+import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
+import de.lemke.geticon.ui.widget.SizeSeekBar
+import io.kotest.matchers.floats.shouldBeGreaterThan
+import io.kotest.matchers.floats.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
@@ -94,6 +110,7 @@ import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.kotest.matchers.types.shouldNotBeSameInstanceAs
 import java.io.File
 import java.io.IOException
+import java.time.Duration
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
@@ -107,6 +124,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.fakes.RoboMenuItem
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import de.lemke.commonutils.android.R as commonutilsAndroidR
@@ -234,7 +252,7 @@ class IconActivityTest {
             controller.pause().stop()
             failIconRendering()
             val stopped = controller.get()
-            ViewModelProvider(stopped)[IconViewModel::class.java].onMaskChanged(false)
+            ViewModelProvider(stopped)[IconViewModel::class.java].onShapeSelected(IconShape.SQUARE)
             idleMainLooper()
             ShadowToast.shownToastCount() shouldBe 0
             controller.recreate()
@@ -261,7 +279,7 @@ class IconActivityTest {
             controller.pause()
             failIconRendering()
             val activity = controller.get()
-            ViewModelProvider(activity)[IconViewModel::class.java].onMaskChanged(false)
+            ViewModelProvider(activity)[IconViewModel::class.java].onShapeSelected(IconShape.SQUARE)
             idleMainLooper()
             ShadowToast.shownToastCount() shouldBe 0
             activity.isFinishing shouldBe false
@@ -287,7 +305,6 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 256
                 val item = RoboMenuItem(R.id.menu_item_icon_save_as_image)
                 activity.onOptionsItemSelected(item) shouldBe true
                 val startedIntent = shadowOf(activity).nextStartedActivityForResult?.intent
@@ -302,7 +319,6 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 256
                 val item = RoboMenuItem(R.id.menu_item_icon_share)
                 activity.onOptionsItemSelected(item) shouldBe true
             }
@@ -608,7 +624,6 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 256
                 val item = RoboMenuItem(android.R.id.home)
                 activity.onOptionsItemSelected(item) shouldBe false
             }
@@ -616,55 +631,170 @@ class IconActivityTest {
     }
 
     @Test
-    fun maskedCheckbox_click_togglesMask() {
+    fun shapeRow_click_selectsAndStoresTheShape() {
         launchWithAppInfo().use { scenario ->
+            idleMainLooper()
             scenario.onActivity { activity ->
-                // performClick() calls toggle() before the enabled check, firing the listener
-                // with isRendering=false regardless of whether the checkbox is enabled.
-                activity.findViewById<CheckBox>(R.id.masked_checkbox).performClick()
+                activity.selectedShapes() shouldBe listOf("Phone shape")
+                activity.shapePicture("Square").performClick()
             }
             idleMainLooper()
             scenario.onActivity { activity ->
-                ViewModelProvider(activity)[IconViewModel::class.java]
-                    .state.value.style.maskEnabled shouldBe false
+                activity.selectedShapes() shouldBe listOf("Square")
+                userSettings.iconShape shouldBe IconShape.SQUARE
             }
         }
     }
 
     @Test
-    fun colorCheckbox_click_togglesColor() {
+    fun shapeRow_reactsToALongPress() {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
-            onView(withId(R.id.color_checkbox)).perform(click())
-            idleMainLooper()
             scenario.onActivity { activity ->
-                ViewModelProvider(activity)[IconViewModel::class.java]
-                    .state.value.style.colorEnabled shouldBe true
+                activity.shapePictures().map { it.isLongClickable } shouldBe List(5) { true }
             }
         }
     }
 
     @Test
-    fun colorCheckbox_programmaticUncheck_doesNotCallViewModel() {
-        appIcon.kind = IconKind.MASKABLE
+    @Config(qualifiers = "de")
+    fun shapeRow_inGerman() = assertShapeNames("Form des Telefons", "Kreis", "Abgerundetes Quadrat", "Quadrat", "Squircle")
+
+    @Test
+    @Config(qualifiers = "sw600dp-w600dp-h900dp")
+    fun shapeRow_onTablet() = assertShapeNames("Tablet shape", "Circle", "Rounded square", "Square", "Squircle")
+
+    @Test
+    @Config(qualifiers = "de-sw600dp-w600dp-h900dp")
+    fun shapeRow_onTabletInGerman() = assertShapeNames("Form des Tablets", "Kreis", "Abgerundetes Quadrat", "Quadrat", "Squircle")
+
+    private fun assertShapeNames(vararg names: String) {
         launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
+            idleMainLooper()
+            scenario.onActivity { activity -> activity.shapePictures().map { it.contentDescription } shouldBe names.toList() }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun shapeRow_enoughSpace_standsBesideItsName() {
+        launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                ViewModelProvider(activity)[IconViewModel::class.java]
-                    .state.value.style.colorEnabled shouldBe true
-                activity.findViewById<CheckBox>(R.id.color_checkbox).isChecked shouldBe false
-                listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).forEach { id ->
-                    val button = activity.findViewById<Button>(id)
-                    button.isEnabled shouldBe false
-                    button.disabledTint() shouldBe 0x66E4E4E7
-                    button.currentTextColor shouldBe 0xFF8C8C8C.toInt()
+                val name = activity.findViewById<View>(R.id.shapeRow).findViewById<View>(R.id.name)
+                name.boundsInWindow().bottom shouldBeGreaterThanOrEqual activity.shapePicture("Circle").boundsInWindow().top
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun shapeRow_littleSpace_standsCompletelyBelowItsName() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val row = activity.findViewById<View>(R.id.shapeRow)
+                val top = row.findViewById<View>(R.id.name).boundsInWindow().bottom
+                activity.shapePictures().forEach {
+                    it.boundsInWindow().top shouldBeGreaterThanOrEqual top
+                    it.boundsInWindow().right shouldBeLessThanOrEqual row.boundsInWindow().right
                 }
             }
         }
     }
+
+    @Test
+    fun colorSwitch_click_togglesColorAndShowsTheColorButtons() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            var pictureWidth = 0
+            scenario.onActivity { activity ->
+                activity.colorButtonsVisibility() shouldBe View.GONE
+                pictureWidth = activity.findViewById<View>(R.id.icon).width
+            }
+            for ((colorEnabled, visibility) in listOf(true to View.VISIBLE, false to View.GONE)) {
+                scenario.onActivity { it.colorSwitch().performClick() }
+                idleMainLooper()
+                scenario.onActivity { activity ->
+                    ViewModelProvider(activity)[IconViewModel::class.java]
+                        .state.value.style.colorEnabled shouldBe colorEnabled
+                    activity.colorButtonsVisibility() shouldBe visibility
+                    activity.findViewById<View>(R.id.colorButtons).alpha shouldBe 1f
+                    activity.findViewById<View>(R.id.icon).width shouldBe pictureWidth
+                }
+            }
+        }
+    }
+
+    @Test
+    fun panel_iconThatDidNotLoad_isDisabledAndKeepsTheStoredChoice() {
+        appIcon.isPlaceholder = true
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.shapePictures().map { it.isEnabled } shouldBe List(5) { false }
+                listOf(R.id.color_switch, R.id.size_edittext, R.id.size_seekbar).map { activity.findViewById<View>(it).isEnabled } shouldBe
+                    listOf(false, false, false)
+                activity.colorSwitch().isChecked shouldBe false
+                activity.colorButtonsVisibility() shouldBe View.GONE
+                userSettings.colorEnabled shouldBe true
+            }
+        }
+    }
+
+    @Test
+    fun picture_glidesWhenARowComes() {
+        val positions = picturePositionsWhileColorTurnsOn()
+        positions.first() shouldBeGreaterThan positions.last()
+        positions.toSet().size shouldBeGreaterThanOrEqual 5
+        val longestStep = positions.zipWithNext { before, after -> before - after }.max()
+        longestStep shouldBeLessThan (positions.first() - positions.last()) / 2
+    }
+
+    @Test
+    fun picture_withoutAnimations_movesAtOnce() {
+        val resolver = ApplicationProvider.getApplicationContext<HiltTestApplication>().contentResolver
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val positions = picturePositionsWhileColorTurnsOn()
+        positions.first() shouldBeGreaterThan positions.last()
+        positions.toSet().size shouldBe 2
+    }
+
+    private fun picturePositionsWhileColorTurnsOn(): List<Float> {
+        val positions = mutableListOf<Float>()
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                positions += activity.findViewById<View>(R.id.pictureGroup).y
+                ShadowChoreographer.setPaused(true)
+                ShadowChoreographer.setFrameDelay(Duration.ofMillis(20))
+                activity.colorSwitch().performClick()
+            }
+            repeat(30) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                scenario.onActivity { activity -> positions += activity.findViewById<View>(R.id.pictureGroup).y }
+            }
+            ShadowChoreographer.setPaused(false)
+            scenario.onActivity { activity ->
+                val picture = activity.findViewById<View>(R.id.pictureGroup)
+                picture.translationY shouldBe 0f
+                positions += picture.y
+            }
+        }
+        return positions
+    }
+
+    private fun IconActivity.colorSwitch() = findViewById<SwitchCompat>(R.id.color_switch)
+
+    private fun IconActivity.colorButtonsVisibility(): Int = findViewById<View>(R.id.colorButtons).visibility
+
+    private fun IconActivity.shapePictures(): List<View> =
+        findViewById<View>(R.id.shapeRow).findViewById<ViewGroup>(R.id.pictures).children.toList()
+
+    private fun IconActivity.shapePicture(name: String): View = shapePictures().single { it.contentDescription == name }
+
+    private fun IconActivity.selectedShapes() = shapePictures().filter { it.isSelected }.map { it.contentDescription }
 
     @Test
     fun icon_longClick_nullIcon_returnsFalse() {
@@ -680,7 +810,6 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 256
                 activity.findViewById<ImageView>(R.id.icon).performLongClick() shouldBe true
             }
             idleMainLooper()
@@ -822,9 +951,8 @@ class IconActivityTest {
 
     @Test
     fun sizeEdittext_editorAction_aboveMaxAtMaxSize_showsClampedSizeWithCursorAtEnd() {
+        userSettings.iconSize = 1024
         launchWithAppInfo().use { scenario ->
-            idleMainLooper()
-            scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 1024 }
             idleMainLooper()
             onView(withId(R.id.size_edittext)).perform(replaceText("5000"), pressImeActionButton())
             idleMainLooper()
@@ -840,9 +968,8 @@ class IconActivityTest {
 
     @Test
     fun sizeEdittext_editorAction_belowMinAtMinSize_showsClampedSize() {
+        userSettings.iconSize = 16
         launchWithAppInfo().use { scenario ->
-            idleMainLooper()
-            scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 16 }
             idleMainLooper()
             onView(withId(R.id.size_edittext)).perform(replaceText("3"), pressImeActionButton())
             idleMainLooper()
@@ -886,17 +1013,326 @@ class IconActivityTest {
     }
 
     @Test
+    fun seekbar_touchNearACommonSize_picksThatSize() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sizeSlider().run {
+                    touch(MotionEvent.ACTION_DOWN, position = 590)
+                    touch(MotionEvent.ACTION_UP, position = 590)
+                    progress shouldBe 597
+                    stateDescription shouldBe "192 pixels"
+                }
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<EditText>(R.id.size_edittext).text.toString() shouldBe "192"
+                activity.sizeInfo() shouldBe "192 × 192 px · sharp"
+                userSettings.iconSize shouldBe 192
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_drag_ticksOnceWhenItReachesACommonSize() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sizeSlider().run {
+                    touch(MotionEvent.ACTION_DOWN, position = 400)
+                    touch(MotionEvent.ACTION_MOVE, position = 500)
+                    size shouldBeInRange 126..130
+                    shadowOf(this).lastHapticFeedbackPerformed() shouldNotBe HapticFeedbackConstants.CLOCK_TICK
+                    touch(MotionEvent.ACTION_MOVE, position = 590)
+                    size shouldBe 192
+                    shadowOf(this).lastHapticFeedbackPerformed() shouldBe HapticFeedbackConstants.CLOCK_TICK
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    touch(MotionEvent.ACTION_MOVE, position = 605)
+                    size shouldBe 192
+                    touch(MotionEvent.ACTION_UP, position = 605)
+                    shadowOf(this).lastHapticFeedbackPerformed() shouldBe HapticFeedbackConstants.LONG_PRESS
+                }
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_sizeFromTheField_staysExact() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            onView(withId(R.id.size_edittext)).perform(replaceText("200"), pressImeActionButton())
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<EditText>(R.id.size_edittext).text.toString() shouldBe "200"
+                activity.sizeSlider().progress shouldBe 607
+                activity.sizeSlider().stateDescription shouldBe "200 pixels"
+                userSettings.iconSize shouldBe 200
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_accessibilitySteps_goToTheNextCommonSize() {
+        userSettings.iconSize = 200
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sizeSlider().run {
+                    performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) shouldBe true
+                    size shouldBe 512
+                    performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) shouldBe true
+                    userSettings.iconSize shouldBe 192
+                    size = 1024
+                    performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) shouldBe false
+                    isEnabled = false
+                    performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) shouldBe false
+                    size shouldBe 1024
+                }
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_arrowKey_leavesACommonSize() {
+        userSettings.iconSize = 192
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sizeSlider().run {
+                    onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)) shouldBe true
+                    size shouldBe 200
+                }
+            }
+        }
+    }
+
+    @Test
+    fun seekbar_marksTheCommonSizes() {
+        userSettings.iconSize = 16
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val slider = activity.sizeSlider()
+                val dots = slider.dotsAt(listOf(264, 597, 833))
+                dots shouldBe List(3) { slider.context.getColor(R.color.size_dot) }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+ar-ldrtl")
+    fun seekbar_rightToLeft_mirrorsTheMarks() {
+        userSettings.iconSize = 16
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val slider = activity.sizeSlider()
+                slider.dotsAt(listOf(1000 - 264, 1000 - 597, 1000 - 833)) shouldBe List(3) { slider.context.getColor(R.color.size_dot) }
+            }
+        }
+    }
+
+    private fun IconActivity.sizeSlider() = findViewById<SizeSeekBar>(R.id.size_seekbar)
+
+    private fun SizeSeekBar.xOf(position: Int): Float = paddingLeft + (width - paddingLeft - paddingRight) * position / 1000f
+
+    private fun SizeSeekBar.dotsAt(positions: List<Int>): List<Int> {
+        val bitmap = drawToBitmap()
+        return positions.map { bitmap.getPixel(xOf(it).toInt(), height / 2) }
+    }
+
+    private fun SizeSeekBar.touch(
+        action: Int,
+        position: Int,
+    ) {
+        val event = MotionEvent.obtain(0L, 0L, action, xOf(position), height / 2f, 0)
+        onTouchEvent(event)
+        event.recycle()
+    }
+
+    /** Moves the thumb as a service does that sets the position directly. */
+    private fun SizeSeekBar.setPosition(position: Int) {
+        val arguments = bundleOf(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE to position.toFloat())
+        performAccessibilityAction(android.R.id.accessibilityActionSetProgress, arguments) shouldBe true
+    }
+
+    @Test
+    fun sourceSwitch_oneSource_isGone() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { it.findViewById<View>(R.id.sourceSwitch).visibility shouldBe View.GONE }
+        }
+    }
+
+    @Test
+    fun sourceSwitch_click_showsTheHomeScreenIconAndSurvivesRecreation() {
+        appIcon.sources = IconSource.entries
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(R.id.sourceSwitch).visibility shouldBe View.VISIBLE
+                activity.checkedSource() shouldBe "Original"
+                activity.findViewById<View>(R.id.sourceHomeScreen).performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.checkedSource() shouldBe "Home screen" }
+            scenario.recreate()
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.checkedSource() shouldBe "Home screen"
+                activity.findViewById<View>(R.id.sourceOriginal).performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.checkedSource() shouldBe "Original" }
+            appIcon.previewSources shouldBe listOf(IconSource.ORIGINAL, IconSource.HOME_SCREEN, IconSource.ORIGINAL)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de", fontScale = 1.5f)
+    fun sourceSwitch_longText_hasEqualHalvesWithoutCutText() {
+        appIcon.sources = IconSource.entries
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val halves = listOf(R.id.sourceOriginal, R.id.sourceHomeScreen).map { activity.findViewById<RadioButton>(it) }
+                halves.map { it.text.toString() } shouldBe listOf("Original", "Startbildschirm")
+                halves.map { it.lineCount } shouldBe listOf(1, 1)
+                halves[0].width shouldBe halves[1].width
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun picture_inLandscapeWithTheSourceSwitch_isSmaller() {
+        appIcon.sources = IconSource.entries
+        assertPictureSide(152)
+    }
+
+    private fun IconActivity.checkedSource(): String {
+        val switch = findViewById<RadioGroup>(R.id.sourceSwitch)
+        return switch.findViewById<RadioButton>(switch.checkedRadioButtonId).text.toString()
+    }
+
+    @Test
+    fun styleRow_click_selectsTheStyleAndSurvivesRecreation() {
+        appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures().map { it.contentDescription } shouldBe listOf("Style 1 of 2, automatic", "Style 2 of 2")
+                activity.selectedStyles() shouldBe listOf("Style 1 of 2, automatic")
+                activity.stylePictures().last().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.selectedStyles() shouldBe listOf("Style 2 of 2") }
+            scenario.recreate()
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.selectedStyles() shouldBe listOf("Style 2 of 2")
+                activity.colorSwitch().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.styleRow().visibility shouldBe View.GONE }
+        }
+    }
+
+    @Test
+    fun styleRow_fewerStyles_removesTheOthers() {
+        appIcon.looks = IconLook.entries
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures().size shouldBe 3
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.BRIGHTNESS)
+                activity.shapePictures().last().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures().map { it.contentDescription } shouldBe listOf("Style 1 of 2, automatic", "Style 2 of 2")
+            }
+        }
+    }
+
+    @Test
+    fun styleRow_shapeWithoutTheChosenStyle_selectsTheAutomaticOne() {
+        appIcon.looks = IconLook.entries
+        appIcon.looksOfShapes[IconShape.SQUIRCLE] = listOf(IconLook.AUTOMATIC, IconLook.BRIGHTNESS)
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures()[1].performClick()
+                activity.shapePictures().last().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.selectedStyles() shouldBe listOf("Style 1 of 2, automatic")
+                activity.shapePictures().first().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.selectedStyles() shouldBe listOf("Style 2 of 3") }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun styleRow_inGerman() {
+        appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures().map { it.contentDescription } shouldBe listOf("Stil 1 von 2, automatisch", "Stil 2 von 2")
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun smallScreen_withEveryRow_keepsThePictureGroupFree() {
+        appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+        appIcon.sources = IconSource.entries
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val panel = activity.findViewById<View>(R.id.sizePanel).boundsInWindow()
+                activity.findViewById<View>(R.id.sourceSwitch).boundsInWindow().bottom shouldBeLessThanOrEqual panel.top
+            }
+        }
+    }
+
+    @Test
+    fun styleRow_oneLook_isGone() {
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { it.styleRow().visibility shouldBe View.GONE }
+        }
+    }
+
+    private fun IconActivity.styleRow() = findViewById<View>(R.id.styleRow)
+
+    private fun IconActivity.stylePictures(): List<View> = styleRow().findViewById<ViewGroup>(R.id.pictures).children.toList()
+
+    private fun IconActivity.selectedStyles() = stylePictures().filter { it.isSelected }.map { it.contentDescription }
+
+    @Test
     fun seekbar_movedAwayAndBack_showsEachSizeAndKeepsThePicture() {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
-            for (progress in listOf(100, 200, 100)) {
-                scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = progress }
+            for ((position, size) in listOf(500 to 128, 750 to 362, 500 to 128)) {
+                scenario.onActivity { it.sizeSlider().setPosition(position) }
                 idleMainLooper()
-                scenario.onActivity { it.sizeInfo() shouldBe "$progress × $progress px · sharp" }
+                scenario.onActivity { it.sizeInfo() shouldBe "$size × $size px · sharp" }
             }
             scenario.onActivity { activity ->
                 ViewModelProvider(activity)[IconViewModel::class.java]
-                    .state.value.style.size shouldBe 100
+                    .state.value.style.size shouldBe 128
             }
             appIcon.previews.size shouldBe 1
         }
@@ -932,7 +1368,7 @@ class IconActivityTest {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { it.sizeInfo() shouldBe "1024 × 1024 px · unscharf über 288 px" }
-            scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = 288 }
+            onView(withId(R.id.size_edittext)).perform(replaceText("288"), pressImeActionButton())
             idleMainLooper()
             scenario.onActivity { it.sizeInfo() shouldBe "288 × 288 px · scharf" }
         }
@@ -948,8 +1384,8 @@ class IconActivityTest {
     @Test
     fun picture_keepsItsSizeForEveryExportSize() {
         launchWithAppInfo().use { scenario ->
-            for (size in listOf(16, 1024)) {
-                scenario.onActivity { activity -> activity.findViewById<SeslSeekBar>(R.id.size_seekbar).progress = size }
+            for (position in listOf(0, 1000)) {
+                scenario.onActivity { it.sizeSlider().setPosition(position) }
                 idleMainLooper()
                 scenario.onActivity { it.pictureSideDp() shouldBe 276 }
             }
@@ -991,6 +1427,26 @@ class IconActivityTest {
             controller.destroy()
         }
     }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscape_panelShareFollowsTheWindowWidth() {
+        val controller = Robolectric.buildActivity(IconActivity::class.java, appInfoIntent()).setup()
+        try {
+            val activity = controller.get()
+            activity.panelWeight() shouldBe 1.2f
+            listOf(1280 to 1.6f, 560 to 1f).forEach { (widthDp, weight) ->
+                val window = Configuration(activity.resources.configuration).apply { screenWidthDp = widthDp }
+                controller.configurationChange(window)
+                controller.get() shouldBeSameInstanceAs activity
+                activity.panelWeight() shouldBe weight
+            }
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    private fun IconActivity.panelWeight(): Float = (findViewById<View>(R.id.sidePanel).layoutParams as LinearLayout.LayoutParams).weight
 
     private fun IconActivity.pictureLayoutSideDp(): Int =
         (findViewById<View>(R.id.icon).layoutParams.width / resources.displayMetrics.density).roundToInt()
@@ -1193,136 +1649,38 @@ class IconActivityTest {
     }
 
     @Test
-    fun colorButtons_colorDisabled_showDisabledPresentation() {
+    fun colorButtons_showTheirColorInACircleWithARing() {
+        userSettings.colorEnabled = true
+        userSettings.recentBackgroundColors = listOf(Color.RED)
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).forEach { id ->
-                    val button = activity.findViewById<Button>(id)
-                    button.isEnabled shouldBe false
-                    button.disabledTint() shouldBe 0x66E4E4E7
-                    button.currentTextColor shouldBe 0xFF8C8C8C.toInt()
-                }
+                val circles = listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).map { activity.colorCircle(it) }
+                circles.map { it.getPixel(it.width / 2, it.height / 2) } shouldBe listOf(Color.RED, Color.WHITE)
+                circles.map { it.getPixel(it.width / 2, 1) } shouldBe listOf(0xFF999999.toInt(), 0xFF999999.toInt())
+                circles.map { it.getPixel(0, 0) } shouldBe listOf(Color.TRANSPARENT, Color.TRANSPARENT)
+                val names = listOf(R.id.colorButtonBackground, R.id.colorButtonForeground, R.id.name)
+                names.map { activity.findViewById<TextView>(it).currentTextColor }.toSet().size shouldBe 1
             }
         }
     }
 
     @Test
-    fun backgroundColorButton_brightColorPicked_showsColorWithBlackText() {
-        userSettings.recentBackgroundColors = listOf(DEFAULT_BACKGROUND_COLOR, Color.WHITE)
+    fun colorButton_transparentColor_showsACheckerboard() {
+        userSettings.colorEnabled = true
+        userSettings.recentBackgroundColors = listOf(Color.TRANSPARENT)
         launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
             idleMainLooper()
             scenario.onActivity { activity ->
-                pickRecentColor(activity, R.id.colorButtonBackground)
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                val button = activity.findViewById<Button>(R.id.colorButtonBackground)
-                button.isEnabled shouldBe true
-                button.backgroundTintList?.defaultColor shouldBe Color.WHITE
-                button.currentTextColor shouldBe Color.BLACK
+                val circle = activity.colorCircle(R.id.colorButtonBackground)
+                val row = (circle.width / 4 until circle.width * 3 / 4).map { circle.getPixel(it, circle.height / 2) }
+                row.toSet() shouldBe setOf(Color.WHITE, 0xFFD9D9D9.toInt())
             }
         }
     }
 
-    @Test
-    fun foregroundColorButton_darkColorPicked_showsColorWithWhiteText() {
-        userSettings.recentForegroundColors = listOf(Color.WHITE, Color.BLACK)
-        launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                pickRecentColor(activity, R.id.colorButtonForeground)
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                val button = activity.findViewById<Button>(R.id.colorButtonForeground)
-                button.isEnabled shouldBe true
-                button.backgroundTintList?.defaultColor shouldBe Color.BLACK
-                button.currentTextColor shouldBe Color.WHITE
-            }
-        }
-    }
-
-    @Test
-    fun foregroundColorButton_translucentDarkColorPicked_usesBlackTextOverLightWindow() {
-        val translucentBlack = Color.argb(0x42, 0, 0, 0)
-        userSettings.recentForegroundColors = listOf(Color.WHITE, translucentBlack)
-        launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                pickRecentColor(activity, R.id.colorButtonForeground)
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                val button = activity.findViewById<Button>(R.id.colorButtonForeground)
-                button.isEnabled shouldBe true
-                button.backgroundTintList?.defaultColor shouldBe translucentBlack
-                button.currentTextColor shouldBe Color.BLACK
-            }
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "night")
-    fun foregroundColorButton_translucentDarkColorPicked_usesWhiteTextOverDarkWindow() {
-        val translucentBlack = Color.argb(0x42, 0, 0, 0)
-        userSettings.recentForegroundColors = listOf(Color.WHITE, translucentBlack)
-        launchWithAppInfo().use { scenario ->
-            scenario.onActivity { activity ->
-                activity.findViewById<CheckBox>(R.id.color_checkbox).performClick()
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                pickRecentColor(activity, R.id.colorButtonForeground)
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                val button = activity.findViewById<Button>(R.id.colorButtonForeground)
-                button.isEnabled shouldBe true
-                button.backgroundTintList?.defaultColor shouldBe translucentBlack
-                button.currentTextColor shouldBe Color.WHITE
-            }
-        }
-    }
-
-    @Test
-    fun colorButtons_haveOutlineAroundEveryColor() {
-        colorButtonOutlines(colorEnabled = true) shouldBe listOf(0xFF999999.toInt(), 0xFF999999.toInt())
-    }
-
-    @Test
-    fun colorButtons_disabled_haveFaintOutline() {
-        val outline = colorButtonOutlines(colorEnabled = false)
-        outline.distinct().size shouldBe 1
-        outline.first() shouldNotBe 0xFF999999.toInt()
-        Color.alpha(outline.first()) shouldNotBe 0
-    }
-
-    private fun colorButtonOutlines(colorEnabled: Boolean): List<Int> {
-        userSettings.colorEnabled = colorEnabled
-        return launchWithAppInfo().use { scenario ->
-            idleMainLooper()
-            var outlines = emptyList<Int>()
-            scenario.onActivity { activity ->
-                outlines =
-                    listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).map {
-                        val button = activity.findViewById<View>(it)
-                        button.isEnabled shouldBe colorEnabled
-                        button.drawToBitmap().getPixel(button.width / 2, 0)
-                    }
-            }
-            outlines
-        }
-    }
+    private fun IconActivity.colorCircle(buttonId: Int): Bitmap =
+        findViewById<Button>(buttonId).compoundDrawablesRelative.first().let { it.toBitmap(it.bounds.width(), it.bounds.height()) }
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
@@ -1346,7 +1704,7 @@ class IconActivityTest {
 
     @Test
     @Config(qualifiers = "w891dp-h411dp-land")
-    fun landscape_colorButtonsAboveNavigationBar() {
+    fun landscape_panelAboveNavigationBar() {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
@@ -1359,16 +1717,61 @@ class IconActivityTest {
             idleMainLooper()
             scenario.onActivity { activity ->
                 val navigationBarTop = activity.window.decorView.height - NAVIGATION_BAR_HEIGHT
-                listOf(R.id.colorButtonBackground, R.id.colorButtonForeground).forEach {
-                    activity.findViewById<View>(it).boundsInWindow().bottom shouldBeLessThanOrEqual navigationBarTop
-                }
+                activity.findViewById<View>(R.id.sizePanel).boundsInWindow().bottom shouldBeLessThanOrEqual navigationBarTop
             }
         }
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun panel_onTallScreen_doesNotScroll() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val panel = activity.findViewById<View>(R.id.panelScroll)
+                panel.canScrollVertically(1) shouldBe false
+                panel.canScrollVertically(-1) shouldBe false
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp-w800dp-h1280dp")
+    fun panel_onTablet_isCentered() = assertPanelCentered(R.id.preview, widthDp = 560)
+
+    @Test
+    @Config(qualifiers = "sw600dp-w1280dp-h800dp-land")
+    fun panel_onTabletInLandscape_isCenteredInItsHalf() = assertPanelCentered(R.id.sidePanel, widthDp = 510)
+
+    private fun assertPanelCentered(
+        columnId: Int,
+        widthDp: Int,
+    ) {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val panel = activity.findViewById<View>(R.id.sizePanel)
+                (panel.width / activity.resources.displayMetrics.density).roundToInt() shouldBe widthDp
+                panel.boundsInWindow().centerX() shouldBeInRange
+                    activity
+                        .findViewById<View>(columnId)
+                        .boundsInWindow()
+                        .centerX()
+                        .let { it - 1..it + 1 }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun smallScreen_everyPanelControlCanBeReached() = assertEveryPanelControlCanBeReached()
+
+    @Test
     @Config(qualifiers = "w480dp-h200dp-land")
-    fun landscape_lowWindow_everyPanelControlCanBeReached() {
+    fun landscape_lowWindow_everyPanelControlCanBeReached() = assertEveryPanelControlCanBeReached()
+
+    private fun assertEveryPanelControlCanBeReached() {
+        userSettings.colorEnabled = true
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             panelControls.forEach { id ->
@@ -1391,11 +1794,11 @@ class IconActivityTest {
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w411dp-h891dp")
     fun panel_rightToLeft_isMirrored() {
+        userSettings.colorEnabled = true
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                assertStartsRightOf(activity, R.id.size_seekbar, R.id.size_edittext)
-                assertStartsRightOf(activity, R.id.masked_checkbox, R.id.color_checkbox)
+                assertStartsRightOf(activity, R.id.name, R.id.pictures)
                 assertStartsRightOf(activity, R.id.colorButtonBackground, R.id.colorButtonForeground)
             }
         }
@@ -1427,13 +1830,14 @@ class IconActivityTest {
     fun panelControls_haveNamesForAccessibility_inLandscape() = assertPanelControlNames()
 
     private fun assertPanelControlNames() {
+        userSettings.colorEnabled = true
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
                 panelControls.map { id ->
                     val node = activity.findViewById<View>(id).createAccessibilityNodeInfo()
                     (node.contentDescription ?: node.hintText ?: node.text)?.toString()
-                } shouldBe listOf("Size", "Size", "Masked", "Color", "Background", "Foreground")
+                } shouldBe listOf("Size", "Size", "Color", "Background", "Foreground")
             }
         }
     }
@@ -1520,8 +1924,7 @@ class IconActivityTest {
             listOf(
                 R.id.size_seekbar,
                 R.id.size_edittext,
-                R.id.masked_checkbox,
-                R.id.color_checkbox,
+                R.id.color_switch,
                 R.id.colorButtonBackground,
                 R.id.colorButtonForeground,
             )
@@ -1532,5 +1935,3 @@ private fun View.boundsInWindow(): Rect {
     val (left, top) = IntArray(2).also(::getLocationInWindow)
     return Rect(left, top, left + width, top + height)
 }
-
-private fun Button.disabledTint() = backgroundTintList?.getColorForState(intArrayOf(-android.R.attr.state_enabled), Color.TRANSPARENT)

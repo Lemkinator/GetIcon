@@ -19,14 +19,22 @@ package de.lemke.geticon.data
 import android.content.SharedPreferences
 import de.lemke.commonutils.data.SettingsRepository
 import de.lemke.commonutils.data.delegates
+import de.lemke.commonutils.data.mapped
 import de.lemke.commonutils.data.sanitized
+import de.lemke.geticon.domain.model.IconShape
 
 /** GetIcon-specific settings, layered on top of common-utils [SettingsRepository]. */
 class UserSettings(
     preferences: SharedPreferences,
 ) : SettingsRepository(preferences) {
     var iconSize: Int by preferences.delegates.int(DEFAULT_ICON_SIZE).sanitized { it.coerceIn(MIN_ICON_SIZE, MAX_ICON_SIZE) }
-    var maskEnabled: Boolean by preferences.delegates.boolean(true)
+
+    /** Until the user picks a shape, the check box that came before the shapes decides. */
+    var iconShape: IconShape by preferences.delegates.string().mapped(
+        to = { key -> IconShape.entries.find { it.key == key } ?: if (maskEnabled) IconShape.PHONE else IconShape.SQUARE },
+        from = { it.key },
+    )
+    private val maskEnabled: Boolean by preferences.delegates.boolean(true)
     var colorEnabled: Boolean by preferences.delegates.boolean(false)
     var recentForegroundColors: List<Int> by preferences.delegates.recentColors(DEFAULT_FOREGROUND_COLOR)
     var recentBackgroundColors: List<Int> by preferences.delegates.recentColors(DEFAULT_BACKGROUND_COLOR)

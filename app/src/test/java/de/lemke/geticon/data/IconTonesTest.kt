@@ -108,24 +108,24 @@ class IconTonesTest : ShouldSpec(
     },
 )
 
-private const val WHITE = 0xFFFFFFFF.toInt()
-private const val BLACK = 0xFF000000.toInt()
-private const val RED = 0xFFFF0000.toInt()
-private const val CLEAR = 0
-private val ALL = Box(0, 0, 144, 144)
-private val MARK = Box(36, 36, 108, 108)
-private val HOLE = Box(60, 60, 84, 84)
-private val FRAME = Box(24, 24, 120, 120)
+internal const val WHITE = 0xFFFFFFFF.toInt()
+internal const val BLACK = 0xFF000000.toInt()
+internal const val RED = 0xFFFF0000.toInt()
+internal const val CLEAR = 0
+internal val ALL = Box(0, 0, 144, 144)
+internal val MARK = Box(36, 36, 108, 108)
+internal val HOLE = Box(60, 60, 84, 84)
+internal val FRAME = Box(24, 24, 120, 120)
 private val points = listOf(4, 40, 72, 140).map { x -> 72 * 144 + x }
 
-private data class Box(
+internal data class Box(
     val left: Int,
     val top: Int,
     val right: Int,
     val bottom: Int,
 )
 
-private fun layer(
+internal fun layer(
     color: Int,
     box: Box = ALL,
     base: IntArray = IntArray(144 * 144),
