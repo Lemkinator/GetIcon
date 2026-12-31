@@ -33,8 +33,8 @@ internal const val FULL_DETAIL_SIZE = 288
 
 /** The pictures an app icon consists of. [sharpUpTo] never touches a drawable, so it is safe while [draw] runs. */
 internal sealed interface IconArtwork {
-    /** The looks whose colored pictures differ, the automatic one first. */
-    val looks: List<IconLook>
+    /** The looks whose colored pictures differ in the shape of [style], the automatic one first. */
+    fun looks(style: IconStyle): List<IconLook>
 
     /** From this size on, a drawing in [style] in one step loses no visible detail. */
     fun detailedSize(style: IconStyle): Int = FULL_DETAIL_SIZE

@@ -199,7 +199,7 @@ class DefaultIconRendererTest {
     @Test
     fun `draws the chosen look of an icon with a reversed themed layer`() {
         val icon = load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), InsetDrawable(bitmap(216), 1 / 3f), bitmapWithHole()) })
-        icon.looks(ORIGINAL) shouldBe listOf(AUTOMATIC, CONTRAST)
+        icon.looks(ORIGINAL, tinted()) shouldBe listOf(AUTOMATIC, CONTRAST)
         runBlocking {
             icon.render(ORIGINAL, tinted()).centerPixel() shouldBe Color.YELLOW
             icon.render(ORIGINAL, tinted().copy(look = CONTRAST)).centerPixel() shouldBe Color.GREEN
@@ -211,7 +211,29 @@ class DefaultIconRendererTest {
 
     @Test
     fun `offers one look for an icon without layers`() {
-        load(app { smallFlatIcon() }).looks(ORIGINAL) shouldBe listOf(AUTOMATIC)
+        load(app { smallFlatIcon() }).looks(ORIGINAL, tinted()) shouldBe listOf(AUTOMATIC)
+        load(app { flatIcon(ColorDrawable(Color.YELLOW), disc(Color.BLACK, 0.2f)) }).looks(ORIGINAL, tinted()) shouldBe listOf(AUTOMATIC)
+    }
+
+    @Test
+    fun `offers and draws two looks for a full icon without layers`() {
+        val icon = load(app { flatIcon(ColorDrawable(Color.GREEN), disc(Color.WHITE, 0.1f), disc(Color.BLACK, 0.3f)) })
+        icon.looks(ORIGINAL, tinted()) shouldBe listOf(AUTOMATIC, BRIGHTNESS)
+        runBlocking {
+            icon.render(ORIGINAL, tinted().copy(look = BRIGHTNESS)).sameAs(icon.render(ORIGINAL, tinted())) shouldBe false
+        }
+    }
+
+    @Test
+    fun `offers the looks of a round icon without layers for each shape`() {
+        val icon = load(app { flatIcon(disc(Color.BLACK, 0f), disc(Color.YELLOW, 0.1f)) })
+        val circle = tinted().copy(shape = IconShape.CIRCLE)
+        icon.looks(ORIGINAL, tinted()) shouldBe listOf(AUTOMATIC, BRIGHTNESS)
+        icon.looks(ORIGINAL, circle) shouldBe listOf(AUTOMATIC)
+        runBlocking {
+            icon.render(ORIGINAL, tinted().copy(look = BRIGHTNESS)).sameAs(icon.render(ORIGINAL, tinted())) shouldBe false
+            icon.render(ORIGINAL, circle.copy(look = BRIGHTNESS)).sameAs(icon.render(ORIGINAL, circle)) shouldBe true
+        }
     }
 
     @Test
@@ -700,6 +722,13 @@ class DefaultIconRendererTest {
 
     /** A blue square on 20 % of the area. */
     private fun smallFlatIcon() = InsetDrawable(ColorDrawable(Color.BLUE), 0.276f)
+
+    private fun flatIcon(vararg parts: Drawable) = LayerDrawable(parts)
+
+    private fun disc(
+        color: Int,
+        inset: Float,
+    ) = InsetDrawable(ShapeDrawable(OvalShape()).apply { paint.color = color }, inset)
 
     private fun glyphIcon() = AdaptiveIconDrawable(UntintableColor(Color.RED), InsetDrawable(ColorDrawable(Color.BLUE), 0.35f))
 

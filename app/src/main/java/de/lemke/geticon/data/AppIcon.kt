@@ -34,8 +34,11 @@ interface AppIcon {
     /** The sources whose pictures differ, the original first. */
     val sources: List<IconSource>
 
-    /** The looks whose colored pictures differ, the automatic one first. */
-    fun looks(source: IconSource): List<IconLook>
+    /** The looks whose colored pictures differ in the shape of [style], the automatic one first. */
+    fun looks(
+        source: IconSource,
+        style: IconStyle,
+    ): List<IconLook>
 
     /** The largest size at which the icon stays sharp in [style], or null when it is sharp at every size. */
     fun sharpUpTo(
@@ -67,7 +70,10 @@ internal class DefaultAppIcon(
 
     override val sources: List<IconSource> = artworks.keys.toList()
 
-    override fun looks(source: IconSource): List<IconLook> = artworks.getValue(source).looks
+    override fun looks(
+        source: IconSource,
+        style: IconStyle,
+    ): List<IconLook> = artworks.getValue(source).looks(style.supported())
 
     override fun sharpUpTo(
         source: IconSource,

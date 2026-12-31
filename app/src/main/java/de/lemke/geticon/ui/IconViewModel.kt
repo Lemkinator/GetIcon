@@ -183,7 +183,7 @@ class IconViewModel @Inject constructor(
         state.map { it.source to it.style.copy(size = 0) }.distinctUntilChanged().collect { (source, style) ->
             runCatchingContained {
                 val preview = icon.preview(source, style)
-                val looks = icon.looks(source)
+                val looks = icon.looks(source, style)
                 state.update { it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(source, style), looks = looks) }
                 val newSmallStyle = source to style.copy(size = STYLE_PREVIEW_SIZE, look = IconLook.AUTOMATIC)
                 if (style.colorEnabled && looks.size > 1 && newSmallStyle != smallStyle) {

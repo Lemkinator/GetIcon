@@ -280,6 +280,19 @@ class IconViewModelTest : ShouldSpec(
                 appIcon.renders shouldBe emptyList()
             }
 
+            should("keep the chosen look while another shape does not offer it") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                appIcon.looksOfShapes[IconShape.CIRCLE] = listOf(IconLook.AUTOMATIC)
+                userSettings.colorEnabled = true
+                val viewModel = buildViewModel(appInfo)
+                viewModel.onLookSelected(IconLook.CONTRAST)
+                viewModel.onShapeSelected(IconShape.CIRCLE)
+                viewModel.state.value.looks shouldBe listOf(IconLook.AUTOMATIC)
+                viewModel.onShapeSelected(IconShape.SQUARE)
+                viewModel.state.value.looks shouldBe listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                viewModel.state.value.style.look shouldBe IconLook.CONTRAST
+            }
+
             should("keep the look in the saved state of the page only") {
                 val handle = handleOf(appInfo)
                 buildViewModel(handle = handle).onLookSelected(IconLook.BRIGHTNESS)

@@ -1257,6 +1257,27 @@ class IconActivityTest {
     }
 
     @Test
+    fun styleRow_shapeWithoutTheChosenStyle_selectsTheAutomaticOne() {
+        appIcon.looks = IconLook.entries
+        appIcon.looksOfShapes[IconShape.SQUIRCLE] = listOf(IconLook.AUTOMATIC, IconLook.BRIGHTNESS)
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures()[1].performClick()
+                activity.shapePictures().last().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.selectedStyles() shouldBe listOf("Style 1 of 2, automatic")
+                activity.shapePictures().first().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.selectedStyles() shouldBe listOf("Style 2 of 3") }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "de")
     fun styleRow_inGerman() {
         appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)

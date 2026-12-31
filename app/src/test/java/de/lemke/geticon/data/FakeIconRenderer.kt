@@ -55,7 +55,7 @@ internal class FakeIconRenderer(
 
 /**
  * Draws every preview as [preview] and every render as [bitmap]; waits for [gate] and throws [failure] once set; records each
- * source and style.
+ * source and style. [looks] counts for each shape without an entry in [looksOfShapes].
  */
 internal class FakeAppIcon(
     val bitmap: Bitmap,
@@ -64,6 +64,7 @@ internal class FakeAppIcon(
     override var isPlaceholder: Boolean = false
     override var sources: List<IconSource> = listOf(IconSource.ORIGINAL)
     var looks: List<IconLook> = listOf(IconLook.AUTOMATIC)
+    val looksOfShapes = mutableMapOf<IconShape, List<IconLook>>()
     var sharpUpTo: Int? = null
     var failure: Throwable? = null
     var gate: CompletableDeferred<Unit>? = null
@@ -72,7 +73,10 @@ internal class FakeAppIcon(
     val previewSources = mutableListOf<IconSource>()
     val renderSources = mutableListOf<IconSource>()
 
-    override fun looks(source: IconSource): List<IconLook> = looks
+    override fun looks(
+        source: IconSource,
+        style: IconStyle,
+    ): List<IconLook> = looksOfShapes[style.shape] ?: looks
 
     override fun sharpUpTo(
         source: IconSource,

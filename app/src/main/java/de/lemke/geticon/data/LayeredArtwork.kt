@@ -73,7 +73,7 @@ internal class LayeredArtwork(
     private val pictureSharpUpTo =
         (if (foreground.analysisPixels().all { it == Color.TRANSPARENT }) background else foreground).sharpUpTo
 
-    override val looks: List<IconLook> = tones.keys.toList()
+    override fun looks(style: IconStyle): List<IconLook> = tones.keys.toList()
 
     override fun sharpUpTo(style: IconStyle): Int? =
         when {

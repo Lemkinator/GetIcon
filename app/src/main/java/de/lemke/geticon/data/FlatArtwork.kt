@@ -38,7 +38,7 @@ internal class FlatArtwork(
     private val small = LayeredArtwork(SIDE, ground, layerOf(drawable, MARGIN))
     private val filledShapes = shapesFilledBy(picture)
 
-    override val looks: List<IconLook> = small.looks
+    override fun looks(style: IconStyle): List<IconLook> = layersFor(style).looks(style)
 
     override fun detailedSize(style: IconStyle): Int = minOf(FULL_DETAIL_SIZE, sharpUpTo(style) ?: FULL_DETAIL_SIZE)
 
