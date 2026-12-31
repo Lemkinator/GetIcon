@@ -37,7 +37,7 @@ not a foreground shell with a short timeout; it takes ~9-10 minutes:
 
 ```powershell
 ./gradlew :app:generateBaselineProfile `
-  -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+  -Pandroid.testoptions.manageddevices.emulator.gpu=swangle
 ```
 
 On emulators with Vulkan 1.1, `BaselineProfileGenerator` sets `debug.hwui.renderer=skiavk`. Under
