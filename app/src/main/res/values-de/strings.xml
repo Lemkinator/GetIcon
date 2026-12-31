@@ -21,7 +21,7 @@
     <string name="commonutils_oobe2_title">Ihre App-Icons</string>
     <string name="commonutils_oobe2_summary">Speichern oder teilen Sie die Icons Ihrer Apps.</string>
     <string name="commonutils_oobe3_title">Ihr Stil</string>
-    <string name="commonutils_oobe3_summary">Wählen Sie die Größe und bei vielen Icons auch Form und Farben.</string>
+    <string name="commonutils_oobe3_summary">Wählen Sie Größe, Form und Farben.</string>
 
     <!--Other-->
     <string name="error_icon_generation_failed">Icon konnte nicht generiert werden</string>

@@ -37,7 +37,6 @@ import de.lemke.geticon.data.FakeIconRenderer
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
-import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
@@ -167,11 +166,11 @@ class IconViewModelTest : ShouldSpec(
                 appIcon.renders shouldBe emptyList()
             }
 
-            should("hold the kind, the preview and the sharp size of the icon after init") {
-                appIcon.kind = IconKind.MASKABLE
+            should("hold the placeholder mark, the preview and the sharp size of the icon after init") {
+                appIcon.isPlaceholder = true
                 appIcon.sharpUpTo = 288
                 val viewModel = buildViewModel(appInfo)
-                viewModel.state.value.kind shouldBe IconKind.MASKABLE
+                viewModel.state.value.isPlaceholder shouldBe true
                 viewModel.state.value.preview shouldBe preview
                 viewModel.state.value.sharpUpTo shouldBe 288
             }

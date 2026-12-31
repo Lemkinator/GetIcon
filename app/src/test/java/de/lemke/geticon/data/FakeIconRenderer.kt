@@ -18,7 +18,6 @@ package de.lemke.geticon.data
 
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
-import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import kotlinx.coroutines.CompletableDeferred
@@ -57,7 +56,7 @@ internal class FakeAppIcon(
     val bitmap: Bitmap,
     val preview: Bitmap = bitmap,
 ) : AppIcon {
-    override var kind: IconKind = IconKind.ADAPTIVE
+    override var isPlaceholder: Boolean = false
     var sharpUpTo: Int? = null
     var failure: Throwable? = null
     var gate: CompletableDeferred<Unit>? = null

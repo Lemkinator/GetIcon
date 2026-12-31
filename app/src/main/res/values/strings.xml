@@ -28,7 +28,7 @@
     <string name="commonutils_oobe2_title" tools:ignore="UnusedResources">Your app icons</string>
     <string name="commonutils_oobe2_summary" tools:ignore="UnusedResources">Save or share the icons of your apps.</string>
     <string name="commonutils_oobe3_title" tools:ignore="UnusedResources">Your style</string>
-    <string name="commonutils_oobe3_summary" tools:ignore="UnusedResources">Choose the size and, for many icons, the shape and colors.</string>
+    <string name="commonutils_oobe3_summary" tools:ignore="UnusedResources">Choose the size, shape and colors.</string>
     <string name="error_icon_generation_failed">Failed to generate icon</string>
     <string name="memory_leaks" translatable="false">Memory leaks</string>
     <string name="long_press_icon_to_copy_to_clipboard">Long press icon to copy to clipboard</string>

@@ -104,7 +104,7 @@ class OriginalIconLoaderTest {
         ).forEach { (name, iconId) ->
             withClue(name) {
                 val icon = loaded(iconId)
-                val artwork = LayeredArtwork(icon.drawable as AdaptiveIconDrawable, icon.themedLayer, icon.density)
+                val artwork = layeredArtworkOf(icon.drawable as AdaptiveIconDrawable, icon.themedLayer, icon.density)
                 val style = IconStyle(ICON_SIZE, IconShape.SQUARE, colorEnabled = false, foregroundColor = 0, backgroundColor = 0)
                 val bitmap = createBitmap(ICON_SIZE, ICON_SIZE).applyCanvas { artwork.draw(this, style) }
                 listOf(LEFT_OF_PICTURE, PICTURE_START, MIDDLE, PICTURE_END, RIGHT_OF_PICTURE).map { bitmap.getPixel(it, MIDDLE) } shouldBe

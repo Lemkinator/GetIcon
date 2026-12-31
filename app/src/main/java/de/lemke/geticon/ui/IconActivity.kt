@@ -202,7 +202,7 @@ class IconActivity : AbsFloatingScrollActivity() {
             picture.icon.setImageBitmap(it)
             picture.sizeInfo.text = sizeInfo(state.style.size, state.blurryAbove)
         }
-        panel.render(IconPanelState(state.shapes, state.style, state.kind))
+        panel.render(IconPanelState(state.shapes, state.style, isEnabled = !state.isPlaceholder))
         if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true

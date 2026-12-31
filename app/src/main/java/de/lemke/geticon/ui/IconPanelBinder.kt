@@ -30,7 +30,6 @@ import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.data.outline
 import de.lemke.geticon.databinding.ViewIconPanelBinding
-import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import de.lemke.geticon.ui.widget.PictureChoice
@@ -41,7 +40,7 @@ import java.util.Locale
 data class IconPanelState(
     val shapes: List<IconShape>,
     val style: IconStyle,
-    val kind: IconKind,
+    val isEnabled: Boolean,
 )
 
 /** Receives what the user changes in the icon panel. */
@@ -99,11 +98,11 @@ internal class IconPanelBinder(
 
     fun render(state: IconPanelState) {
         val style = state.style
-        val showsColors = style.colorEnabled && state.kind.canTint
+        val showsColors = style.colorEnabled && state.isEnabled
         renderShapes(state)
         isRendering = true
         panel.colorSwitch.isChecked = showsColors
-        panel.colorSwitch.isEnabled = state.kind.canTint
+        listOf(panel.shapeRow, panel.colorSwitch, panel.sizeEdittext, panel.sizeSeekbar).forEach { it.isEnabled = state.isEnabled }
         if (panel.sizeSeekbar.progress != style.size) panel.sizeSeekbar.progress = style.size
         if (enteredSize() != style.size) panel.sizeEdittext.setText(style.size.formatted())
         isRendering = false
@@ -118,7 +117,6 @@ internal class IconPanelBinder(
             panel.shapeRow.setChoices(shapes.map { PictureChoice(shapePicture(it), context.getString(it.nameId)) })
         }
         panel.shapeRow.selectedIndex = shapes.indexOf(state.style.shape)
-        panel.shapeRow.isEnabled = state.kind.canMask
     }
 
     private fun shapePicture(shape: IconShape): Drawable =

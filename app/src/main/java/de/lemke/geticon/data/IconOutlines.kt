@@ -16,6 +16,7 @@
 
 package de.lemke.geticon.data
 
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -38,6 +39,7 @@ private const val SQUIRCLE = "M99,50C99,6.935,77.063,1,50,1C22.935,1,1,6.935,1,5
 
 private const val COMPARED_SIDE = 48
 private const val SAME_SHAPE_DIFFERENCE = 0.02
+private const val FILLED_SHARE = 0.95
 private const val OPAQUE = 255.0
 
 /** The outline of this shape in a square of [side] pixels. */
@@ -75,13 +77,22 @@ private fun Path.scaledTo(side: Int): Path {
     return Path().also { transform(Matrix().apply { setScale(scale, scale) }, it) }
 }
 
-/** How much of each pixel this outline covers in a square of [COMPARED_SIDE] pixels. */
-private fun Path.coverage(): IntArray {
-    val bitmap = createBitmap(COMPARED_SIDE, COMPARED_SIDE).applyCanvas { drawPath(scaledTo(COMPARED_SIDE), Paint(Paint.ANTI_ALIAS_FLAG)) }
+/** The opacity of each pixel, 0 to 255, that [draw] gives a small square. */
+internal fun opacityOf(draw: Canvas.(side: Int) -> Unit): IntArray {
     val pixels = IntArray(COMPARED_SIDE * COMPARED_SIDE)
-    bitmap.getPixels(pixels, 0, COMPARED_SIDE, 0, 0, COMPARED_SIDE, COMPARED_SIDE)
+    createBitmap(COMPARED_SIDE, COMPARED_SIDE)
+        .applyCanvas { draw(COMPARED_SIDE) }
+        .getPixels(pixels, 0, COMPARED_SIDE, 0, 0, COMPARED_SIDE, COMPARED_SIDE)
     return IntArray(pixels.size) { Color.alpha(pixels[it]) }
 }
+
+/** Whether a picture with this [opacity], measured by [opacityOf], covers nearly the whole shape. */
+internal fun IconShape.isFilledBy(opacity: IntArray): Boolean {
+    val coverage = outline().coverage()
+    return coverage.indices.sumOf { coverage[it] * opacity[it] / OPAQUE } >= FILLED_SHARE * coverage.sum()
+}
+
+private fun Path.coverage(): IntArray = opacityOf { drawPath(scaledTo(it), Paint(Paint.ANTI_ALIAS_FLAG)) }
 
 private fun difference(
     coverage: IntArray,

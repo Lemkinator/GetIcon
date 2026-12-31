@@ -39,7 +39,6 @@ import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.domain.GenerateIconUseCase
 import de.lemke.geticon.domain.GeneratedIcon
-import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import java.io.File
@@ -69,7 +68,7 @@ data class IconUiState(
             backgroundColor = DEFAULT_BACKGROUND_COLOR,
         ),
     val shapes: List<IconShape> = listOf(IconShape.PHONE),
-    val kind: IconKind = IconKind.ADAPTIVE,
+    val isPlaceholder: Boolean = false,
     val sharpUpTo: Int? = null,
     val recentForegroundColors: List<Int> = listOf(DEFAULT_FOREGROUND_COLOR),
     val recentBackgroundColors: List<Int> = listOf(DEFAULT_BACKGROUND_COLOR),
@@ -130,7 +129,7 @@ class IconViewModel @Inject constructor(
         return runCatchingContained {
             showStoredSettings(appInfo)
             renderer.load(appInfo)
-        }.onSuccess { icon -> state.update { it.copy(kind = icon.kind) } }
+        }.onSuccess { icon -> state.update { it.copy(isPlaceholder = icon.isPlaceholder) } }
             .onFailure { exitWith(IconExit.GenerateFailed) }
             .getOrNull()
     }

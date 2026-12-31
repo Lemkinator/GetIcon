@@ -27,15 +27,15 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.StateListDrawable
+import android.graphics.drawable.shapes.OvalShape
 import android.view.Gravity
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.createBitmap
-import androidx.reflect.app.SeslApplicationPackageManagerReflector
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.App
-import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
@@ -80,7 +80,7 @@ class DefaultIconRendererTest {
         val result = renderer.render(context.packageManager.getApplicationInfo(context.packageName, 0), plain(size = 256))
         result.bitmap.width shouldBe 256
         result.bitmap.height shouldBe 256
-        result.kind shouldBe IconKind.ADAPTIVE
+        result.isPlaceholder shouldBe false
     }
 
     @Test
@@ -97,7 +97,7 @@ class DefaultIconRendererTest {
     @Test
     fun `draws both adaptive layers unclipped without mask and color`() {
         val result = renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.BLUE)) }, plain())
-        result.kind shouldBe IconKind.ADAPTIVE
+        result.isPlaceholder shouldBe false
         result.bitmap.centerPixel() shouldBe Color.BLUE
         result.bitmap.getPixel(0, 0) shouldBe Color.BLUE
     }
@@ -182,7 +182,7 @@ class DefaultIconRendererTest {
                 app { AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.BLUE), ColorDrawable(Color.TRANSPARENT)) },
                 tinted(),
             )
-        result.kind shouldBe IconKind.ADAPTIVE
+        result.isPlaceholder shouldBe false
         result.bitmap.centerPixel() shouldBe Color.YELLOW
     }
 
@@ -323,64 +323,96 @@ class DefaultIconRendererTest {
     @Test
     fun `draws the foreground of an adaptive icon without background`() {
         val result = renderer.render(app { AdaptiveIconDrawable(null, ColorDrawable(Color.BLUE)) }, plain(shape = IconShape.PHONE))
-        result.kind shouldBe IconKind.ADAPTIVE
+        result.isPlaceholder shouldBe false
         result.bitmap.centerPixel() shouldBe Color.BLUE
     }
 
     @Test
     fun `draws the background of an adaptive icon without foreground`() {
         val result = renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), null) }, plain())
-        result.kind shouldBe IconKind.ADAPTIVE
+        result.isPlaceholder shouldBe false
         result.bitmap.centerPixel() shouldBe Color.RED
     }
 
     @Test
-    fun `draws a legacy icon unmasked when no tray icon exists`() {
-        val result = renderer.render(app { ColorDrawable(Color.RED) }, plain(shape = IconShape.PHONE))
-        result.kind shouldBe IconKind.LEGACY
-        result.bitmap.getPixel(0, 0) shouldBe Color.RED
+    fun `clips a full icon without layers to the shape`() {
+        val icon = app { ColorDrawable(Color.RED) }
+        renderer.render(icon, plain(size = 100, shape = IconShape.CIRCLE)).run {
+            isPlaceholder shouldBe false
+            bitmap.centerPixel() shouldBe Color.RED
+            bitmap.getPixel(50, 5) shouldBe Color.RED
+            bitmap.getPixel(2, 2) shouldBe Color.TRANSPARENT
+        }
     }
 
     @Test
-    fun `draws the tray icon of a maskable legacy icon when masked`() {
-        mockkStatic(SeslApplicationPackageManagerReflector::class)
-        try {
-            every {
-                SeslApplicationPackageManagerReflector.semGetApplicationIconForIconTray(any(), any(), any())
-            } returns ColorDrawable(Color.GREEN)
-            val maskable = app { ColorDrawable(Color.RED) }
-            renderer.render(maskable, plain(shape = IconShape.PHONE)).run {
-                kind shouldBe IconKind.MASKABLE
-                bitmap.getPixel(0, 0) shouldBe Color.GREEN
-            }
-            renderer.render(maskable, plain()).bitmap.getPixel(0, 0) shouldBe Color.RED
-            every {
-                SeslApplicationPackageManagerReflector.semGetApplicationIconForIconTray(any(), any(), any())
-            } returns bitmap(216)
-            load(app { bitmap(192) }).run {
-                sharpUpTo(plain(shape = IconShape.PHONE)) shouldBe 216
-                sharpUpTo(plain()) shouldBe 192
-            }
-        } finally {
-            unmockkStatic(SeslApplicationPackageManagerReflector::class)
+    fun `clips an icon without layers that already has the shape`() {
+        val disc = ShapeDrawable(OvalShape()).apply { paint.color = Color.RED }
+        renderer.render(app { disc }, plain(size = 100, shape = IconShape.CIRCLE)).bitmap.getPixel(50, 5) shouldBe Color.RED
+        renderer.render(app { disc }, plain(size = 100, shape = IconShape.ROUNDED)).bitmap.getPixel(50, 5) shouldBe Color.WHITE
+    }
+
+    @Test
+    fun `puts a small picture on a white ground in the shape`() {
+        val icon = app { smallFlatIcon() }
+        renderer.render(icon, plain(size = 100, shape = IconShape.CIRCLE)).bitmap.run {
+            centerPixel() shouldBe Color.BLUE
+            getPixel(50, 5) shouldBe Color.WHITE
+            getPixel(30, 50) shouldBe Color.WHITE
+            getPixel(2, 2) shouldBe Color.TRANSPARENT
         }
+        renderer.render(icon, plain(size = 100)).bitmap.run {
+            centerPixel() shouldBe Color.BLUE
+            getPixel(30, 50) shouldBe Color.BLUE
+            getPixel(2, 2) shouldBe Color.TRANSPARENT
+            getPixel(50, 5) shouldBe Color.TRANSPARENT
+        }
+    }
+
+    @Test
+    fun `colors an icon without layers`() {
+        val style = filled(backgroundColor = Color.MAGENTA, shape = IconShape.CIRCLE).copy(size = 100)
+        renderer.render(app { smallFlatIcon() }, style).bitmap.run {
+            centerPixel() shouldBe Color.GREEN
+            getPixel(50, 5) shouldBe Color.MAGENTA
+            getPixel(2, 2) shouldBe Color.TRANSPARENT
+        }
+    }
+
+    @Test
+    fun `the white ground raises the sharp size of an icon without layers`() {
+        val dot = createBitmap(192, 192).apply { setPixels(IntArray(60 * 60) { Color.BLUE }, 0, 60, 66, 66, 60, 60) }
+        load(app { BitmapDrawable(resources, dot) }).run {
+            sharpUpTo(plain()) shouldBe 192
+            sharpUpTo(plain(shape = IconShape.CIRCLE)) shouldBe 274
+        }
+    }
+
+    @Test
+    fun `an icon that did not load takes no shape and no colors`() {
+        val icon = load(app { throw IllegalStateException("forced failure") })
+        runBlocking {
+            val raw = icon.render(plain())
+            icon.render(filled(backgroundColor = Color.MAGENTA, shape = IconShape.CIRCLE)).sameAs(raw) shouldBe true
+        }
+        icon.sharpUpTo(tinted()) shouldBe icon.sharpUpTo(plain())
     }
 
     @Test
     fun `falls back to the file type placeholder when the icon does not load`() {
         val result = renderer.render(app { throw IllegalStateException("forced failure") }, plain(size = 128))
-        result.kind shouldBe IconKind.LEGACY
+        result.isPlaceholder shouldBe true
         result.bitmap.width shouldBe 128
         result.bitmap.height shouldBe 128
     }
 
     @Test
-    fun `returns a blank legacy icon when neither icon nor placeholder loads`() {
+    fun `returns a blank placeholder when neither icon nor placeholder loads`() {
         mockkStatic(AppCompatResources::class)
         try {
             every { AppCompatResources.getDrawable(any(), any()) } returns null
             val result = renderer.render(app { throw IllegalStateException("forced failure") }, plain(size = 128))
-            result.kind shouldBe IconKind.LEGACY
+            result.isPlaceholder shouldBe true
             result.bitmap.width shouldBe 128
             result.bitmap.centerPixel() shouldBe Color.TRANSPARENT
         } finally {
@@ -555,12 +587,12 @@ class DefaultIconRendererTest {
     ): Rendered =
         runBlocking {
             val icon = load(applicationInfo)
-            Rendered(icon.render(style), icon.kind)
+            Rendered(icon.render(style), icon.isPlaceholder)
         }
 
     private class Rendered(
         val bitmap: Bitmap,
-        val kind: IconKind,
+        val isPlaceholder: Boolean,
     )
 
     private class UncopyableColor(color: Int) : ColorDrawable(color) {
@@ -585,6 +617,9 @@ class DefaultIconRendererTest {
         shape: IconShape = IconShape.SQUARE,
         foregroundColor: Int = Color.GREEN,
     ) = IconStyle(64, shape, colorEnabled = true, foregroundColor = foregroundColor, backgroundColor = backgroundColor)
+
+    /** A blue square on 20 % of the area. */
+    private fun smallFlatIcon() = InsetDrawable(ColorDrawable(Color.BLUE), 0.276f)
 
     private fun glyphIcon() = AdaptiveIconDrawable(UntintableColor(Color.RED), InsetDrawable(ColorDrawable(Color.BLUE), 0.35f))
 

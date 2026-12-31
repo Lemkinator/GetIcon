@@ -36,13 +36,3 @@ data class IconStyle(
     val foregroundColor: Int,
     val backgroundColor: Int,
 )
-
-/** What an app icon supports: a shape needs an adaptive or tray-masked icon, a tint needs adaptive layers. */
-enum class IconKind(
-    val canMask: Boolean,
-    val canTint: Boolean,
-) {
-    ADAPTIVE(canMask = true, canTint = true),
-    MASKABLE(canMask = true, canTint = false),
-    LEGACY(canMask = false, canTint = false),
-}

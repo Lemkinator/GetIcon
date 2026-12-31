@@ -84,7 +84,6 @@ import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_BACKGROUND_COLOR
 import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.IconRendererModule
-import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconShape
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.floats.shouldBeLessThan
@@ -720,27 +719,19 @@ class IconActivityTest {
     }
 
     @Test
-    fun colorSwitch_iconWithoutLayers_isOffAndKeepsTheStoredChoice() {
-        appIcon.kind = IconKind.MASKABLE
+    fun panel_iconThatDidNotLoad_isDisabledAndKeepsTheStoredChoice() {
+        appIcon.isPlaceholder = true
         userSettings.colorEnabled = true
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.colorSwitch().isEnabled shouldBe false
+                activity.shapePictures().map { it.isEnabled } shouldBe List(5) { false }
+                listOf(R.id.color_switch, R.id.size_edittext, R.id.size_seekbar).map { activity.findViewById<View>(it).isEnabled } shouldBe
+                    listOf(false, false, false)
                 activity.colorSwitch().isChecked shouldBe false
                 activity.colorButtonsVisibility() shouldBe View.GONE
-                activity.shapePictures().map { it.isEnabled } shouldBe List(5) { true }
                 userSettings.colorEnabled shouldBe true
             }
-        }
-    }
-
-    @Test
-    fun shapeRow_iconThatTakesNoShape_isDisabled() {
-        appIcon.kind = IconKind.LEGACY
-        launchWithAppInfo().use { scenario ->
-            idleMainLooper()
-            scenario.onActivity { activity -> activity.shapePictures().map { it.isEnabled } shouldBe List(5) { false } }
         }
     }
 
