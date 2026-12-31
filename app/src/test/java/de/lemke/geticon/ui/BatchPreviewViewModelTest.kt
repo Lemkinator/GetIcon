@@ -68,13 +68,18 @@ class BatchPreviewViewModelTest {
     private val handle = handleOf("com.a", "com.b")
     private val viewModels = mutableListOf<BatchPreviewViewModel>()
 
-    private val BatchPreviewViewModel.packageNames get() = state.value.packageNames
+    private val BatchPreviewViewModel.packageNames get() = state.value.apps?.map { it.packageName }
     private val BatchPreviewViewModel.looks get() = state.value.cells.map { it.look }
 
     private fun app(name: String) = ApplicationInfo().apply { packageName = name }
 
     private fun handleOf(vararg packageNames: String) =
-        SavedStateHandle(mapOf(BatchPreviewActivity.KEY_PACKAGE_NAMES to arrayListOf(*packageNames)))
+        SavedStateHandle(
+            mapOf(
+                BatchPreviewActivity.KEY_PACKAGE_NAMES to arrayListOf(*packageNames),
+                BatchPreviewActivity.KEY_LABELS to ArrayList(packageNames.map { "Label of $it" }),
+            ),
+        )
 
     private fun viewModel(handle: SavedStateHandle = this.handle): BatchPreviewViewModel {
         val drawIcon = DrawBatchIconUseCase(lookup, renderer, UnconfinedTestDispatcher())
@@ -102,11 +107,14 @@ class BatchPreviewViewModelTest {
         settings.iconSize = 256
         settings.iconShape = IconShape.CIRCLE
         val state = viewModel(handleOf("com.b", "com.gone", "com.a")).state.value
-        state.packageNames shouldBe listOf("com.b", "com.a")
         state.style.size shouldBe 256
         state.style.shape shouldBe IconShape.CIRCLE
         state.shapes shouldBe IconShape.entries
-        state.cells shouldBe listOf(BatchCell("com.b", null, IconLook.AUTOMATIC), BatchCell("com.a", null, IconLook.AUTOMATIC))
+        state.cells shouldBe
+            listOf(
+                BatchCell(BatchApp("com.b", "Label of com.b"), null, IconLook.AUTOMATIC),
+                BatchCell(BatchApp("com.a", "Label of com.a"), null, IconLook.AUTOMATIC),
+            )
     }
 
     @Test

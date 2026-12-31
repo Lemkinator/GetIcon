@@ -103,9 +103,20 @@ class BatchPreviewScreenshotTest {
     @Config(qualifiers = "+w891dp-h411dp-land")
     fun preview_landscape() = capture("batch_preview_landscape")
 
-    private fun capture(name: String) {
+    @Test
+    @Config(qualifiers = "+sw800dp-w800dp-h1280dp")
+    fun preview_tablet() = capture("batch_preview_tablet")
+
+    @Test
+    fun preview_longNames() = capture("batch_preview_long_names", LONG_NAMES)
+
+    private fun capture(
+        name: String,
+        labels: List<String> = packageNames.map { "Example App" },
+    ) {
         val context = ApplicationProvider.getApplicationContext<HiltTestApplication>()
-        ActivityScenario.launch<BatchPreviewActivity>(BatchPreviewActivity.intent(context, packageNames)).use { scenario ->
+        val intent = BatchPreviewActivity.intent(context, packageNames.zip(labels, ::BatchApp))
+        ActivityScenario.launch<BatchPreviewActivity>(intent).use { scenario ->
             idleMainLooper()
             scenario.onActivity {
                 it
@@ -116,5 +127,23 @@ class BatchPreviewScreenshotTest {
             idleMainLooper()
             onView(isRoot()).captureRoboImage("src/test/screenshots/$name.png")
         }
+    }
+
+    private companion object {
+        val LONG_NAMES =
+            listOf(
+                "Google Play Services for AR",
+                "Samsung Internet Browser",
+                "Microsoft Authenticator",
+                "Files",
+                "OneUI Sample App (Debug)",
+                "Deutsche Bahn Navigator",
+                "Device Personalization Services",
+                "Maps",
+                "Einstellungssicherung",
+                "Digital Wellbeing and parental controls",
+                "Accessibility Suite",
+                "Calculator",
+            )
     }
 }

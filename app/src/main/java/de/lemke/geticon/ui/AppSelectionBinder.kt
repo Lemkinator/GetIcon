@@ -34,12 +34,12 @@ import dev.oneuiproject.oneui.layout.startActionMode
 import dev.oneuiproject.oneui.recyclerview.ktx.doOnLongPressMultiSelection
 import java.text.Collator
 
-/** Lets the user select apps in [appPicker] and passes the packages of the selected ones to [onSaveIcons]. */
+/** Lets the user select apps in [appPicker] and passes the selected ones to [onSaveIcons]. */
 internal class AppSelectionBinder(
     private val appPicker: SeslAppPickerGridView,
     private val toolbarLayout: ToolbarLayout,
     private val viewModel: AppSelectionViewModel,
-    private val onSaveIcons: (packageNames: List<String>) -> Unit,
+    private val onSaveIcons: (apps: List<BatchApp>) -> Unit,
 ) {
     private var apps: List<AppInfoData> = emptyList()
     private val itemAnimator = appPicker.itemAnimator
@@ -138,16 +138,16 @@ internal class AppSelectionBinder(
     }
 
     /**
-     * Passes on the packages of all selected apps in the order of the whole list, each once: a clone of an app has the same package.
+     * Passes on all selected apps in the order of the whole list, each package once: a clone of an app has the same package.
      * The selection comes back before the list after a process death, so there can be no app yet.
      */
     private fun saveIcons() {
         val selected =
             apps
                 .filter { it.appInfo in viewModel.selectedApps }
+                .map { BatchApp(it.appInfo.packageName, it.label ?: it.appInfo.packageName) }
                 .sortedWith(compareBy(Collator.getInstance()) { it.label })
-                .map { it.appInfo.packageName }
-                .distinct()
+                .distinctBy { it.packageName }
         if (selected.isNotEmpty()) onSaveIcons(selected)
     }
 

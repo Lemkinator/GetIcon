@@ -149,7 +149,7 @@ class BatchPreviewActivityTest {
         block: ActivityScenario<BatchPreviewActivity>.() -> Unit,
     ) {
         val context = ApplicationProvider.getApplicationContext<HiltTestApplication>()
-        val intent = BatchPreviewActivity.intent(context, packageNames.toList())
+        val intent = BatchPreviewActivity.intent(context, packageNames.map { BatchApp(it, "Example App") })
         ActivityScenario.launchActivityForResult<BatchPreviewActivity>(intent).use { scenario ->
             idleMainLooper()
             scenario.block()
@@ -391,8 +391,20 @@ class BatchPreviewActivityTest {
         icon.failure = IllegalStateException("test")
         withPage {
             act { activity ->
-                activity.cell(0).findViewById<TextView>(R.id.name).text shouldBe "com.a"
+                activity.cell(0).findViewById<TextView>(R.id.name).text shouldBe "Example App"
                 activity.cell(0).findViewById<ImageView>(R.id.picture).drawable shouldBe null
+            }
+        }
+    }
+
+    @Test
+    fun `a cell has its name before its picture`() {
+        icon.gate = CompletableDeferred()
+        withPage {
+            act { activity ->
+                activity.cell(0).findViewById<ImageView>(R.id.picture).drawable shouldBe null
+                activity.cell(0).findViewById<TextView>(R.id.name).text shouldBe "Example App"
+                activity.cell(0).contentDescription shouldBe "Example App"
             }
         }
     }

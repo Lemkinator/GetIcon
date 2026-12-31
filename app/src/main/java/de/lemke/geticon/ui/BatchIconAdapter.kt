@@ -45,7 +45,7 @@ internal class BatchIconAdapter(
         private val binding: ViewBatchIconBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(cell: BatchCell) {
-            val label = cell.icon?.label.orEmpty()
+            val label = cell.app.label
             val looks = cell.icon?.looks.orEmpty()
             val hasChoice = looks.size > 1
             val index = looks.indexOf(cell.look)
@@ -55,7 +55,7 @@ internal class BatchIconAdapter(
             binding.dots.setDots(count = if (hasChoice) looks.size else 0, selected = index)
             binding.root.contentDescription =
                 if (hasChoice) "$label, ${context.getString(cell.look.nameId, index + 1, looks.size)}" else label
-            binding.root.setOnClickListener { onNextLook(cell.packageName) }
+            binding.root.setOnClickListener { onNextLook(cell.app.packageName) }
             binding.root.isClickable = hasChoice
             binding.root.isFocusable = hasChoice
             val actionLabel = if (hasChoice) context.getString(R.string.next_style) else null
@@ -67,7 +67,7 @@ internal class BatchIconAdapter(
         override fun areItemsTheSame(
             oldItem: BatchCell,
             newItem: BatchCell,
-        ): Boolean = oldItem.packageName == newItem.packageName
+        ): Boolean = oldItem.app == newItem.app
 
         override fun areContentsTheSame(
             oldItem: BatchCell,

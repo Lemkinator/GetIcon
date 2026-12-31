@@ -338,6 +338,22 @@ class MainActivitySelectionTest {
     }
 
     @Test
+    fun `an app without a label in a restored selection goes to the preview with its package as the name`() {
+        val (saved, _) = selectAndLeave(position = 1)
+        (packageLookup as FakePackageLookup).installedAppsResult =
+            Result.success(listOf(GridAppDataBuilder(AppInfo("com.a", "")).build()))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup(saved)
+        try {
+            idleMainLooper()
+            controller.get().clickView(R.id.menu_item_save_icons)
+            val preview = shadowOf(controller.get()).nextStartedActivityForResult.intent
+            preview.getStringArrayListExtra(BatchPreviewActivity.KEY_LABELS) shouldBe listOf("com.a")
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
     fun `icons saved before the selection is back end it`() {
         val (saved, requestCode) = selectAndLeave(position = 1)
         val controller = Robolectric.buildActivity(MainActivity::class.java)

@@ -48,22 +48,22 @@ class DrawBatchIconUseCaseTest : ShouldSpec(
         }
 
         should("draw the original icon in the style and name its looks") {
-            drawIcon("com.a", style) shouldBe BatchIcon("Example App", picture, bothLooks)
+            drawIcon("com.a", style) shouldBe BatchIcon(picture, bothLooks)
             icon.renders shouldBe listOf(style)
             icon.renderSources shouldBe listOf(IconSource.ORIGINAL)
         }
 
         should("name only the automatic look without colors") {
-            drawIcon("com.a", style.copy(colorEnabled = false)) shouldBe BatchIcon("Example App", picture, listOf(IconLook.AUTOMATIC))
+            drawIcon("com.a", style.copy(colorEnabled = false)) shouldBe BatchIcon(picture, listOf(IconLook.AUTOMATIC))
         }
 
-        should("name an app that is gone by its package") {
-            drawIcon("com.gone", style) shouldBe BatchIcon("com.gone", picture = null, listOf(IconLook.AUTOMATIC))
+        should("return no picture for an app that is gone") {
+            drawIcon("com.gone", style) shouldBe BatchIcon(picture = null, listOf(IconLook.AUTOMATIC))
         }
 
         should("return no picture for an icon that cannot be drawn") {
             icon.failure = IOException("test")
-            drawIcon("com.a", style) shouldBe BatchIcon("com.a", picture = null, listOf(IconLook.AUTOMATIC))
+            drawIcon("com.a", style) shouldBe BatchIcon(picture = null, listOf(IconLook.AUTOMATIC))
         }
     },
 )

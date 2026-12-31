@@ -46,9 +46,15 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** An app to export, named as in the app list. */
+data class BatchApp(
+    val packageName: String,
+    val label: String,
+)
+
 /** An app on the preview page. [icon] is null until it is drawn, and [look] is the one it has when the icons are colored. */
 data class BatchCell(
-    val packageName: String,
+    val app: BatchApp,
     val icon: BatchIcon?,
     val look: IconLook,
 )
@@ -62,7 +68,7 @@ data class DrawnIcon(
 }
 
 /**
- * [packageNames] is null until the installed ones are known. [looks] holds only the apps with another look than the automatic one.
+ * [apps] is null until the installed ones are known. [looks] holds only the apps with another look than the automatic one.
  * [drawn] holds the icons on the screen and some that were there before, the oldest first.
  */
 data class BatchPreviewState(
@@ -70,12 +76,12 @@ data class BatchPreviewState(
     val shapes: List<IconShape>,
     val recentForegroundColors: List<Int>,
     val recentBackgroundColors: List<Int>,
-    val packageNames: List<String>? = null,
+    val apps: List<BatchApp>? = null,
     val looks: Map<String, IconLook> = emptyMap(),
     val drawn: Map<String, DrawnIcon> = emptyMap(),
 ) {
     val cells: List<BatchCell>
-        get() = packageNames.orEmpty().map { BatchCell(it, drawn[it]?.icon, lookOf(it)) }
+        get() = apps.orEmpty().map { BatchCell(it, drawn[it.packageName]?.icon, lookOf(it.packageName)) }
 
     /** The look of the app in the chosen shape, where the picked one can be missing. */
     fun lookOf(packageName: String): IconLook = looks[packageName]?.takeIf { it in looksOf(packageName) } ?: IconLook.AUTOMATIC
@@ -143,9 +149,10 @@ class BatchPreviewViewModel @Inject constructor(
     }
 
     private suspend fun findApps() {
-        val requested = savedStateHandle.get<ArrayList<String>>(BatchPreviewActivity.KEY_PACKAGE_NAMES).orEmpty()
-        val installed = requested.filter { packageLookup.applicationInfo(it) != null }
-        state.update { it.copy(packageNames = installed) }
+        val packageNames = savedStateHandle.get<ArrayList<String>>(BatchPreviewActivity.KEY_PACKAGE_NAMES).orEmpty()
+        val labels = savedStateHandle.get<ArrayList<String>>(BatchPreviewActivity.KEY_LABELS).orEmpty()
+        val installed = packageNames.zip(labels, ::BatchApp).filter { packageLookup.applicationInfo(it.packageName) != null }
+        state.update { it.copy(apps = installed) }
     }
 
     /** Waits for an icon on the screen that is not drawn in its style, and draws it. */
@@ -161,7 +168,7 @@ class BatchPreviewViewModel @Inject constructor(
             .find { (packageName, style) -> drawn[packageName]?.style != style }
 
     private fun BatchPreviewState.packagesOn(screen: Screen): List<String> =
-        packageNames.orEmpty().filterIndexed { index, _ -> index in screen.positions }
+        apps.orEmpty().filterIndexed { index, _ -> index in screen.positions }.map { it.packageName }
 
     /** Drops the oldest pictures above the limit, but none that is on the screen. */
     private fun Map<String, DrawnIcon>.trimmed(onScreen: List<String>): Map<String, DrawnIcon> =
@@ -222,7 +229,7 @@ class BatchPreviewViewModel @Inject constructor(
     }
 
     fun onSave() {
-        val count = state.value.packageNames?.size ?: 0
+        val count = state.value.apps?.size ?: 0
         if (count > 0) export.compareAndSet(IconsExport.Idle, IconsExport.PickTarget("GetIcon_${count}_icons"))
     }
 
@@ -248,7 +255,12 @@ class BatchPreviewViewModel @Inject constructor(
         val onProgress = { done: Int -> export.update { if (it is IconsExport.Running) it.copy(done = done) else it } }
         val result =
             exportIcons(target, onProgress) {
-                val packageNames = state.mapNotNull { it.packageNames }.first().toSet()
+                val packageNames =
+                    state
+                        .mapNotNull { it.apps }
+                        .first()
+                        .map { it.packageName }
+                        .toSet()
                 export.value = IconsExport.Running(done = 0, total = packageNames.size)
                 state.value.run { IconsExportRequest(packageNames, style, looks) }
             }

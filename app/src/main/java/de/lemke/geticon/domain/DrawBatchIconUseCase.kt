@@ -28,9 +28,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
-/** The original icon of an app with the app's [label]. [picture] is null if the icon cannot be drawn. */
+/** The original icon of an app. [picture] is null if the icon cannot be drawn. */
 data class BatchIcon(
-    val label: String,
     val picture: Bitmap? = null,
     val looks: List<IconLook> = listOf(IconLook.AUTOMATIC),
 )
@@ -47,7 +46,7 @@ class DrawBatchIconUseCase @Inject constructor(
         style: IconStyle,
     ): BatchIcon =
         withContext(dispatcher) {
-            runCatchingContained { draw(packageName, style) }.getOrNull() ?: BatchIcon(packageName)
+            runCatchingContained { draw(packageName, style) }.getOrNull() ?: BatchIcon()
         }
 
     private suspend fun draw(
@@ -57,6 +56,6 @@ class DrawBatchIconUseCase @Inject constructor(
         val applicationInfo = packageLookup.applicationInfo(packageName) ?: return null
         val icon = renderer.load(applicationInfo)
         val looks = if (style.colorEnabled) icon.looks(IconSource.ORIGINAL, style) else listOf(IconLook.AUTOMATIC)
-        return BatchIcon(renderer.label(applicationInfo), icon.render(IconSource.ORIGINAL, style), looks)
+        return BatchIcon(icon.render(IconSource.ORIGINAL, style), looks)
     }
 }

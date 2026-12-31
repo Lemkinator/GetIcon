@@ -182,7 +182,7 @@ class BatchPreviewActivity : AbsFloatingScrollActivity() {
     }
 
     private fun renderState(state: BatchPreviewState) {
-        state.packageNames?.let { binding.root.setSubtitle(resources.getQuantityString(R.plurals.icon_count, it.size, it.size)) }
+        state.apps?.let { binding.root.setSubtitle(resources.getQuantityString(R.plurals.icon_count, it.size, it.size)) }
         iconAdapter.submitList(state.cells)
         panel.render(IconPanelState(state.shapes, state.style, isEnabled = true))
     }
@@ -239,13 +239,17 @@ class BatchPreviewActivity : AbsFloatingScrollActivity() {
 
     companion object {
         const val KEY_PACKAGE_NAMES = "packageNames"
+        const val KEY_LABELS = "labels"
         private const val BACKGROUND_COLOR_PICKER_TAG = "backgroundColorPicker"
         private const val FOREGROUND_COLOR_PICKER_TAG = "foregroundColorPicker"
         private const val PROGRESS_DIALOG_TAG = "progress"
 
         fun intent(
             context: Context,
-            packageNames: List<String>,
-        ): Intent = Intent(context, BatchPreviewActivity::class.java).putStringArrayListExtra(KEY_PACKAGE_NAMES, ArrayList(packageNames))
+            apps: List<BatchApp>,
+        ): Intent =
+            Intent(context, BatchPreviewActivity::class.java)
+                .putStringArrayListExtra(KEY_PACKAGE_NAMES, ArrayList(apps.map { it.packageName }))
+                .putStringArrayListExtra(KEY_LABELS, ArrayList(apps.map { it.label }))
     }
 }

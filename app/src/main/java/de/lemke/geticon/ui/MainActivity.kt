@@ -303,8 +303,8 @@ class MainActivity : AbsFloatingScrollActivity() {
         appSelection.start()
     }
 
-    private fun openPreview(packageNames: List<String>) {
-        previewLauncher.launch(BatchPreviewActivity.intent(this, packageNames))
+    private fun openPreview(apps: List<BatchApp>) {
+        previewLauncher.launch(BatchPreviewActivity.intent(this, apps))
     }
 
     private fun initAppPicker() {
