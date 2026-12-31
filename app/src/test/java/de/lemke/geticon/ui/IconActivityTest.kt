@@ -91,6 +91,7 @@ import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_BACKGROUND_COLOR
 import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.IconRendererModule
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.ui.widget.SizeSeekBar
@@ -1212,6 +1213,73 @@ class IconActivityTest {
         val switch = findViewById<RadioGroup>(R.id.sourceSwitch)
         return switch.findViewById<RadioButton>(switch.checkedRadioButtonId).text.toString()
     }
+
+    @Test
+    fun styleRow_click_selectsTheStyleAndSurvivesRecreation() {
+        appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures().map { it.contentDescription } shouldBe listOf("Style 1 of 2, automatic", "Style 2 of 2")
+                activity.selectedStyles() shouldBe listOf("Style 1 of 2, automatic")
+                activity.stylePictures().last().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.selectedStyles() shouldBe listOf("Style 2 of 2") }
+            scenario.recreate()
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.selectedStyles() shouldBe listOf("Style 2 of 2")
+                activity.colorSwitch().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.styleRow().visibility shouldBe View.GONE }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun styleRow_inGerman() {
+        appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures().map { it.contentDescription } shouldBe listOf("Stil 1 von 2, automatisch", "Stil 2 von 2")
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun smallScreen_withEveryRow_keepsThePictureGroupFree() {
+        appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+        appIcon.sources = IconSource.entries
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val panel = activity.findViewById<View>(R.id.sizePanel).boundsInWindow()
+                activity.findViewById<View>(R.id.sourceSwitch).boundsInWindow().bottom shouldBeLessThanOrEqual panel.top
+            }
+        }
+    }
+
+    @Test
+    fun styleRow_oneLook_isGone() {
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { it.styleRow().visibility shouldBe View.GONE }
+        }
+    }
+
+    private fun IconActivity.styleRow() = findViewById<View>(R.id.styleRow)
+
+    private fun IconActivity.stylePictures(): List<View> = styleRow().findViewById<ViewGroup>(R.id.pictures).children.toList()
+
+    private fun IconActivity.selectedStyles() = stylePictures().filter { it.isSelected }.map { it.contentDescription }
 
     @Test
     fun seekbar_movedAwayAndBack_showsEachSizeAndKeepsThePicture() {

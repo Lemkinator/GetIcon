@@ -39,6 +39,7 @@ import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.domain.GenerateIconUseCase
 import de.lemke.geticon.domain.GeneratedIcon
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
@@ -71,6 +72,9 @@ data class IconUiState(
     val shapes: List<IconShape> = listOf(IconShape.PHONE),
     val source: IconSource = IconSource.ORIGINAL,
     val sources: List<IconSource> = listOf(IconSource.ORIGINAL),
+    val looks: List<IconLook> = listOf(IconLook.AUTOMATIC),
+    /** One small colored picture for each of [looks], or none before the first drawing. */
+    val stylePreviews: List<Bitmap> = emptyList(),
     val isPlaceholder: Boolean = false,
     val sharpUpTo: Int? = null,
     val recentForegroundColors: List<Int> = listOf(DEFAULT_FOREGROUND_COLOR),
@@ -165,6 +169,7 @@ class IconViewModel @Inject constructor(
                         colorEnabled = userSettings.colorEnabled,
                         foregroundColor = recentForegroundColors.first(),
                         backgroundColor = recentBackgroundColors.first(),
+                        look = savedStateHandle[KEY_LOOK] ?: IconLook.AUTOMATIC,
                     ),
                 shapes = renderer.shapes,
                 recentForegroundColors = recentForegroundColors,
@@ -174,16 +179,30 @@ class IconViewModel @Inject constructor(
 
     /** Draws one preview at a time; a change of the size draws none, and only the latest change during a drawing draws one. */
     private suspend fun showPreviews(icon: AppIcon) {
+        var smallStyle: Pair<IconSource, IconStyle>? = null
         state.map { it.source to it.style.copy(size = 0) }.distinctUntilChanged().collect { (source, style) ->
-            runCatchingContained { icon.preview(source, style) }
-                .onSuccess { preview -> state.update { it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(source, style)) } }
-                .onFailure { exitWith(IconExit.GenerateFailed) }
+            runCatchingContained {
+                val preview = icon.preview(source, style)
+                val looks = icon.looks(source)
+                state.update { it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(source, style), looks = looks) }
+                val newSmallStyle = source to style.copy(size = STYLE_PREVIEW_SIZE, look = IconLook.AUTOMATIC)
+                if (style.colorEnabled && looks.size > 1 && newSmallStyle != smallStyle) {
+                    val stylePreviews = looks.map { icon.render(source, newSmallStyle.second.copy(look = it)) }
+                    state.update { it.copy(stylePreviews = stylePreviews) }
+                    smallStyle = newSmallStyle
+                }
+            }.onFailure { exitWith(IconExit.GenerateFailed) }
         }
     }
 
     fun onSourceSelected(source: IconSource) {
         savedStateHandle[KEY_SOURCE] = source
         state.update { it.copy(source = source) }
+    }
+
+    fun onLookSelected(look: IconLook) {
+        savedStateHandle[KEY_LOOK] = look
+        updateStyle { copy(look = look) }
     }
 
     fun onShapeSelected(shape: IconShape) {
@@ -282,5 +301,7 @@ class IconViewModel @Inject constructor(
 
     private companion object {
         const val KEY_SOURCE = "source"
+        const val KEY_LOOK = "look"
+        const val STYLE_PREVIEW_SIZE = 156
     }
 }

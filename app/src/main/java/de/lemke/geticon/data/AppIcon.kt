@@ -17,6 +17,7 @@
 package de.lemke.geticon.data
 
 import android.graphics.Bitmap
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
@@ -32,6 +33,9 @@ interface AppIcon {
 
     /** The sources whose pictures differ, the original first. */
     val sources: List<IconSource>
+
+    /** The looks whose colored pictures differ, the automatic one first. */
+    fun looks(source: IconSource): List<IconLook>
 
     /** The largest size at which the icon stays sharp in [style], or null when it is sharp at every size. */
     fun sharpUpTo(
@@ -62,6 +66,8 @@ internal class DefaultAppIcon(
     private val mutex = Mutex()
 
     override val sources: List<IconSource> = artworks.keys.toList()
+
+    override fun looks(source: IconSource): List<IconLook> = artworks.getValue(source).looks
 
     override fun sharpUpTo(
         source: IconSource,

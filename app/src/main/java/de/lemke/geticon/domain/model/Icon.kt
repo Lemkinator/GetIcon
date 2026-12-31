@@ -38,10 +38,24 @@ enum class IconSource {
     HOME_SCREEN,
 }
 
+/** How a colored icon gets its one-color mark. */
+enum class IconLook {
+    /** The mark that fits the icon best. */
+    AUTOMATIC,
+
+    /** What differs from the ground of the icon. */
+    CONTRAST,
+
+    /** The bright or dark parts of the icon. */
+    BRIGHTNESS,
+}
+
+/** An icon without the chosen [look] takes [IconLook.AUTOMATIC]. */
 data class IconStyle(
     val size: Int,
     val shape: IconShape,
     val colorEnabled: Boolean,
     val foregroundColor: Int,
     val backgroundColor: Int,
+    val look: IconLook = IconLook.AUTOMATIC,
 )

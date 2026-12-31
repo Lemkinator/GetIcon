@@ -95,7 +95,7 @@ internal fun iconTonesOf(
         else -> LayerPicture(background, foreground).run { contrast() ?: brightness() }
     }
 
-private const val CHANNELS = 3
+internal const val CHANNELS = 3
 private const val BITS_PER_CHANNEL = 8
 private const val RED_SHIFT = 16
 private const val ALPHA_SHIFT = 24
@@ -146,10 +146,11 @@ private fun squircleRing(
         }.toIntArray()
 }
 
-private val inside = squircleRing(0.0, 1.0)
+/** The pixels inside the squircle that touches all four sides. */
+internal val inside = squircleRing(0.0, 1.0)
 private val rim = squircleRing(RIM_START, RIM_END)
 
-private fun Int.alpha(): Float = (this ushr ALPHA_SHIFT) / MAX_VALUE
+internal fun Int.alpha(): Float = (this ushr ALPHA_SHIFT) / MAX_VALUE
 
 /** The red, green or blue part of this colour over a ground with the value [ground]. */
 private fun Int.channelOver(
@@ -160,7 +161,8 @@ private fun Int.channelOver(
     return value * alpha() + ground * (1 - alpha())
 }
 
-private fun pictureChannel(
+/** The red, green or blue part of both layers on top of each other. */
+internal fun pictureChannel(
     background: Int,
     foreground: Int,
     channel: Int,
@@ -244,7 +246,7 @@ private fun isPlainMark(foreground: IntArray): Boolean {
 private const val OPAQUE = CHANNEL_MASK shl ALPHA_SHIFT
 
 /** Both layers on top of each other. */
-private class LayerPicture(
+internal class LayerPicture(
     private val background: IntArray,
     private val foreground: IntArray,
 ) {

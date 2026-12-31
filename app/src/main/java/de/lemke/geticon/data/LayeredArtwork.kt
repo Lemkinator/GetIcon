@@ -27,6 +27,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconStyle
 import kotlin.math.roundToInt
 
@@ -66,17 +67,20 @@ internal class LayeredArtwork(
     private val foreground: IconLayer,
     themedLayer: IconLayer? = null,
 ) : IconArtwork {
-    private val mark = (themedLayer ?: foreground).withoutTint()
-    private val tones = iconTonesOf(background.analysisPixels(), mark.analysisPixels(), hasThemedLayer = themedLayer != null)
+    private val untinted = foreground.withoutTint()
+    private val mark = themedLayer?.withoutTint() ?: untinted
+    private val tones = iconLooksOf(background.analysisPixels(), untinted.analysisPixels(), themedLayer?.let { mark.analysisPixels() })
     private val pictureSharpUpTo =
         (if (foreground.analysisPixels().all { it == Color.TRANSPARENT }) background else foreground).sharpUpTo
-    private val markSharpUpTo =
-        when (tones) {
-            IconTones.Themed, IconTones.Plain -> mark.sharpUpTo
-            is IconTones.OfPixels -> listOfNotNull(background.sharpUpTo, mark.sharpUpTo).minOrNull()
-        }
 
-    override fun sharpUpTo(style: IconStyle): Int? = if (style.colorEnabled) markSharpUpTo else pictureSharpUpTo
+    override val looks: List<IconLook> = tones.keys.toList()
+
+    override fun sharpUpTo(style: IconStyle): Int? =
+        when {
+            !style.colorEnabled -> pictureSharpUpTo
+            tonesOf(style) is IconTones.OfPixels -> listOfNotNull(background.sharpUpTo, untinted.sharpUpTo).minOrNull()
+            else -> mark.sharpUpTo
+        }
 
     override fun draw(
         canvas: Canvas,
@@ -85,7 +89,7 @@ internal class LayeredArtwork(
         canvas.scaleToSize(style.size, side)
         if (style.colorEnabled) {
             canvas.drawColor(style.backgroundColor)
-            when (tones) {
+            when (val tones = tonesOf(style)) {
                 IconTones.Themed, IconTones.Plain -> canvas.drawMark(style.foregroundColor)
                 is IconTones.OfPixels -> canvas.drawBitmap(tones.markBitmap(style), null, Rect(0, 0, side, side), null)
             }
@@ -94,6 +98,8 @@ internal class LayeredArtwork(
             foreground.draw(canvas)
         }
     }
+
+    private fun tonesOf(style: IconStyle): IconTones = tones[style.look] ?: tones.getValue(IconLook.AUTOMATIC)
 
     private fun Canvas.drawMark(color: Int) {
         saveLayer(null, null)
@@ -106,7 +112,7 @@ internal class LayeredArtwork(
         val size = style.size
         val isMarkDark = Color.luminance(style.foregroundColor) < Color.luminance(style.backgroundColor)
         val backgroundBitmap = background.toLayerBitmap(size)
-        val bitmap = mark.toLayerBitmap(size)
+        val bitmap = untinted.toLayerBitmap(size)
         val backgroundRow = IntArray(size)
         val row = IntArray(size)
         for (y in 0 until size) {

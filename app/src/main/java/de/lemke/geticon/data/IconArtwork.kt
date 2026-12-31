@@ -23,6 +23,7 @@ import android.graphics.Paint
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import kotlin.math.abs
@@ -32,6 +33,9 @@ internal const val FULL_DETAIL_SIZE = 288
 
 /** The pictures an app icon consists of. [sharpUpTo] never touches a drawable, so it is safe while [draw] runs. */
 internal sealed interface IconArtwork {
+    /** The looks whose colored pictures differ, the automatic one first. */
+    val looks: List<IconLook>
+
     /** From this size on, a drawing in [style] in one step loses no visible detail. */
     fun detailedSize(style: IconStyle): Int = FULL_DETAIL_SIZE
 
@@ -47,7 +51,6 @@ internal sealed interface IconArtwork {
 private const val CHECKERBOARD_CELLS = 24
 private const val COMPARED_SIDE = 48
 private const val DIFFERENT_SHARE = 0.03
-private const val CHANNELS = 3
 private const val MAX_VALUE = 255.0
 
 /** Draws a small size larger and halves it: one large step down skips pixels of the bitmaps, which leaves hard edges. */

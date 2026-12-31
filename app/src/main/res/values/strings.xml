@@ -36,6 +36,9 @@
     <string name="extract_icon_from_apk">Extract icon from APK</string>
     <string name="app_icon">App icon</string>
     <string name="app_icon_of">%1$s icon</string>
+    <string name="style">Style</string>
+    <string name="style_of">Style %1$d of %2$d</string>
+    <string name="style_automatic_of">Style %1$d of %2$d, automatic</string>
     <string name="size_sharp">%1$d × %1$d px · sharp</string>
     <string name="size_blurry_above">%1$d × %1$d px · blurry above %2$d px</string>
     <string name="size_pixels">%1$d pixels</string>

@@ -37,6 +37,7 @@ import de.lemke.geticon.data.FakeIconRenderer
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
@@ -245,6 +246,47 @@ class IconViewModelTest : ShouldSpec(
                 buildViewModel(appInfo).state.value.source shouldBe IconSource.ORIGINAL
                 appIcon.sources = listOf(IconSource.ORIGINAL)
                 buildViewModel(handle = handle).state.value.source shouldBe IconSource.ORIGINAL
+            }
+
+            should("draw one small picture for each look only with color") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                val viewModel = buildViewModel(appInfo)
+                viewModel.state.value.looks shouldBe listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                viewModel.state.value.stylePreviews shouldBe emptyList()
+                viewModel.onColorChanged(true)
+                viewModel.state.value.stylePreviews shouldBe listOf(icon, icon)
+                val small = defaultStyle.copy(size = 156, colorEnabled = true)
+                appIcon.renders shouldBe listOf(small, small.copy(look = IconLook.CONTRAST))
+            }
+
+            should("draw the small pictures again only for another shape or color") {
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
+                userSettings.colorEnabled = true
+                val viewModel = buildViewModel(appInfo)
+                viewModel.onLookSelected(IconLook.CONTRAST)
+                viewModel.onSizeChanged(300)
+                viewModel.onColorChanged(false)
+                viewModel.onColorChanged(true)
+                appIcon.renders.size shouldBe 2
+                viewModel.onShapeSelected(IconShape.CIRCLE)
+                appIcon.renders.size shouldBe 4
+                viewModel.onForegroundColorChanged(0xFF00FF00.toInt())
+                appIcon.renders.size shouldBe 6
+            }
+
+            should("draw no small pictures for one look") {
+                userSettings.colorEnabled = true
+                buildViewModel(appInfo).state.value.stylePreviews shouldBe emptyList()
+                appIcon.renders shouldBe emptyList()
+            }
+
+            should("keep the look in the saved state of the page only") {
+                val handle = handleOf(appInfo)
+                buildViewModel(handle = handle).onLookSelected(IconLook.BRIGHTNESS)
+                buildViewModel(handle = handle)
+                    .state.value.style.look shouldBe IconLook.BRIGHTNESS
+                buildViewModel(appInfo)
+                    .state.value.style.look shouldBe IconLook.AUTOMATIC
             }
 
             should("load the icon once for several changes") {

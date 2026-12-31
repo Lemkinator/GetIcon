@@ -36,6 +36,9 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.App
+import de.lemke.geticon.domain.model.IconLook.AUTOMATIC
+import de.lemke.geticon.domain.model.IconLook.BRIGHTNESS
+import de.lemke.geticon.domain.model.IconLook.CONTRAST
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconSource.HOME_SCREEN
 import de.lemke.geticon.domain.model.IconSource.ORIGINAL
@@ -191,6 +194,24 @@ class DefaultIconRendererTest {
             isPlaceholder shouldBe false
             sources shouldBe listOf(ORIGINAL)
         }
+    }
+
+    @Test
+    fun `draws the chosen look of an icon with a reversed themed layer`() {
+        val icon = load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), InsetDrawable(bitmap(216), 1 / 3f), bitmapWithHole()) })
+        icon.looks(ORIGINAL) shouldBe listOf(AUTOMATIC, CONTRAST)
+        runBlocking {
+            icon.render(ORIGINAL, tinted()).centerPixel() shouldBe Color.YELLOW
+            icon.render(ORIGINAL, tinted().copy(look = CONTRAST)).centerPixel() shouldBe Color.GREEN
+            icon.render(ORIGINAL, tinted().copy(look = BRIGHTNESS)).centerPixel() shouldBe Color.YELLOW
+        }
+        icon.sharpUpTo(ORIGINAL, tinted()) shouldBe 288
+        icon.sharpUpTo(ORIGINAL, tinted().copy(look = CONTRAST)) shouldBe 432
+    }
+
+    @Test
+    fun `offers one look for an icon without layers`() {
+        load(app { smallFlatIcon() }).looks(ORIGINAL) shouldBe listOf(AUTOMATIC)
     }
 
     @Test
@@ -604,6 +625,15 @@ class DefaultIconRendererTest {
     private val resources get() = ApplicationProvider.getApplicationContext<App>().resources
 
     private fun bitmap(side: Int) = BitmapDrawable(resources, createBitmap(side, side).apply { eraseColor(Color.BLUE) })
+
+    private fun bitmapWithHole() =
+        BitmapDrawable(
+            resources,
+            createBitmap(432, 432).apply {
+                eraseColor(Color.BLACK)
+                setPixels(IntArray(144 * 144), 0, 144, 144, 144, 144, 144)
+            },
+        )
 
     /** Columns in the order black, white, white, black. */
     private fun stripes(side: Int): BitmapDrawable {

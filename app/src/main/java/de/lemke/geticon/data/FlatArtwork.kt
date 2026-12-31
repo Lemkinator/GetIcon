@@ -21,6 +21,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.drawable.toDrawable
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 
@@ -36,6 +37,8 @@ internal class FlatArtwork(
     private val large = LayeredArtwork(SIDE, ground, picture)
     private val small = LayeredArtwork(SIDE, ground, layerOf(drawable, MARGIN))
     private val filledShapes = shapesFilledBy(picture)
+
+    override val looks: List<IconLook> = small.looks
 
     override fun detailedSize(style: IconStyle): Int = minOf(FULL_DETAIL_SIZE, sharpUpTo(style) ?: FULL_DETAIL_SIZE)
 

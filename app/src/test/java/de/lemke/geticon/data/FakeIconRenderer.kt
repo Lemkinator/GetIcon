@@ -18,6 +18,7 @@ package de.lemke.geticon.data
 
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
@@ -62,6 +63,7 @@ internal class FakeAppIcon(
 ) : AppIcon {
     override var isPlaceholder: Boolean = false
     override var sources: List<IconSource> = listOf(IconSource.ORIGINAL)
+    var looks: List<IconLook> = listOf(IconLook.AUTOMATIC)
     var sharpUpTo: Int? = null
     var failure: Throwable? = null
     var gate: CompletableDeferred<Unit>? = null
@@ -69,6 +71,8 @@ internal class FakeAppIcon(
     val renders = mutableListOf<IconStyle>()
     val previewSources = mutableListOf<IconSource>()
     val renderSources = mutableListOf<IconSource>()
+
+    override fun looks(source: IconSource): List<IconLook> = looks
 
     override fun sharpUpTo(
         source: IconSource,

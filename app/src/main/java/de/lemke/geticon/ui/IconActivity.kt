@@ -45,6 +45,7 @@ import de.lemke.commonutils.ui.utils.singleLaunchMenuItem
 import de.lemke.commonutils.ui.utils.toast
 import de.lemke.geticon.R
 import de.lemke.geticon.databinding.ActivityIconBinding
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconSource
 import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
@@ -74,6 +75,8 @@ class IconActivity : AbsFloatingScrollActivity() {
     private val panelListener =
         object : IconPanelListener {
             override fun onShapeSelected(shape: IconShape) = viewModel.onShapeSelected(shape)
+
+            override fun onLookSelected(look: IconLook) = viewModel.onLookSelected(look)
 
             override fun onColorChanged(enabled: Boolean) = viewModel.onColorChanged(enabled)
 
@@ -209,7 +212,7 @@ class IconActivity : AbsFloatingScrollActivity() {
         updatePictureSide(state.showsSourceSwitch)
         picture.sourceSwitch.isVisible = state.showsSourceSwitch
         picture.sourceSwitch.check(if (state.source == IconSource.ORIGINAL) R.id.sourceOriginal else R.id.sourceHomeScreen)
-        panel.render(IconPanelState(state.shapes, state.style, isEnabled = !state.isPlaceholder))
+        panel.render(IconPanelState(state.shapes, state.style, state.looks, state.stylePreviews, isEnabled = !state.isPlaceholder))
         if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true

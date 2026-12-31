@@ -17,11 +17,13 @@
 package de.lemke.geticon.ui
 
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.PathShape
 import android.view.View
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.isVisible
 import de.lemke.commonutils.ui.utils.onSingleLaunchClick
 import de.lemke.geticon.R
@@ -30,6 +32,7 @@ import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.data.outline
 import de.lemke.geticon.databinding.ViewIconPanelBinding
+import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import de.lemke.geticon.ui.widget.PictureChoice
@@ -39,6 +42,8 @@ import java.util.Locale
 data class IconPanelState(
     val shapes: List<IconShape>,
     val style: IconStyle,
+    val looks: List<IconLook>,
+    val stylePreviews: List<Bitmap>,
     val isEnabled: Boolean,
 )
 
@@ -47,6 +52,8 @@ interface IconPanelListener {
     fun onShapeSelected(shape: IconShape)
 
     fun onColorChanged(enabled: Boolean)
+
+    fun onLookSelected(look: IconLook)
 
     fun onSizeChanged(size: Int)
 
@@ -68,6 +75,8 @@ internal class IconPanelBinder(
 ) {
     private val context = panel.root.context
     private var shapes: List<IconShape> = emptyList()
+    private var looks: List<IconLook> = emptyList()
+    private var stylePreviews: List<Bitmap> = emptyList()
     private var isRendering = false
 
     private val IconShape.nameId: Int
@@ -82,6 +91,7 @@ internal class IconPanelBinder(
 
     init {
         panel.shapeRow.onSelected = { listener.onShapeSelected(shapes[it]) }
+        panel.styleRow.onSelected = { listener.onLookSelected(looks[it]) }
         panel.colorSwitch.setOnCheckedChangeListener { _, isChecked -> if (!isRendering) listener.onColorChanged(isChecked) }
         panel.sizeEdittext.setOnEditorActionListener { _, _, _ ->
             submitSize()
@@ -103,7 +113,9 @@ internal class IconPanelBinder(
         if (panel.sizeSeekbar.size != style.size) panel.sizeSeekbar.size = style.size
         if (enteredSize() != style.size) panel.sizeEdittext.setText(style.size.formatted())
         isRendering = false
+        renderLooks(state)
         showRow(panel.colorButtons, showsColors)
+        showRow(panel.styleRow, showsColors && state.looks.size > 1)
         panel.colorButtonBackground.setCompoundDrawablesRelative(context.colorCircle(style.backgroundColor), null, null, null)
         panel.colorButtonForeground.setCompoundDrawablesRelative(context.colorCircle(style.foregroundColor), null, null, null)
     }
@@ -114,6 +126,21 @@ internal class IconPanelBinder(
             panel.shapeRow.setChoices(shapes.map { PictureChoice(shapePicture(it), context.getString(it.nameId)) })
         }
         panel.shapeRow.selectedIndex = shapes.indexOf(state.style.shape)
+    }
+
+    private fun renderLooks(state: IconPanelState) {
+        if (looks != state.looks || stylePreviews != state.stylePreviews) {
+            looks = state.looks
+            stylePreviews = state.stylePreviews
+            panel.styleRow.setChoices(
+                looks.mapIndexed { index, look ->
+                    val name = if (look == IconLook.AUTOMATIC) R.string.style_automatic_of else R.string.style_of
+                    val picture = stylePreviews.getOrNull(index)?.toDrawable(context.resources)
+                    PictureChoice(picture, context.getString(name, index + 1, looks.size))
+                },
+            )
+        }
+        panel.styleRow.selectedIndex = looks.indexOf(state.style.look).coerceAtLeast(0)
     }
 
     private fun shapePicture(shape: IconShape): Drawable =
