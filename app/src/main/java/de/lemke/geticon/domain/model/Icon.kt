@@ -16,8 +16,6 @@
 
 package de.lemke.geticon.domain.model
 
-import android.graphics.Bitmap
-
 data class IconStyle(
     val size: Int,
     val maskEnabled: Boolean,
@@ -35,8 +33,3 @@ enum class IconKind(
     MASKABLE(canMask = true, canTint = false),
     LEGACY(canMask = false, canTint = false),
 }
-
-data class RenderedIcon(
-    val bitmap: Bitmap,
-    val kind: IconKind,
-)

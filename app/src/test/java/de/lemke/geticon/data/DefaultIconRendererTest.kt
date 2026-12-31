@@ -22,20 +22,33 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
+import android.view.Gravity
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.createBitmap
 import androidx.reflect.app.SeslApplicationPackageManagerReflector
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.App
 import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
+import io.kotest.assertions.withClue
+import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,11 +59,18 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = App::class, sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DefaultIconRendererTest {
+    private val executor = Executors.newFixedThreadPool(2)
     private lateinit var renderer: DefaultIconRenderer
 
     @Before
     fun setUp() {
-        renderer = DefaultIconRenderer(ApplicationProvider.getApplicationContext<App>())
+        val app = ApplicationProvider.getApplicationContext<App>()
+        renderer = DefaultIconRenderer(app, OriginalIconLoader(app), executor.asCoroutineDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        executor.shutdown()
     }
 
     @Test
@@ -93,6 +113,23 @@ class DefaultIconRendererTest {
     }
 
     @Test
+    fun `keeps a fixed margin in proportion at every size`() {
+        val density =
+            ApplicationProvider
+                .getApplicationContext<App>()
+                .resources.displayMetrics.density
+        density shouldBe 2.625f
+        val icon = AdaptiveIconDrawable(ColorDrawable(Color.RED), InsetDrawable(ColorDrawable(Color.BLUE), (27 * density).roundToInt()))
+        for (size in listOf(64, 256, 1024)) {
+            val bitmap = renderer.render(app { icon }, plain(size = size)).bitmap
+            withClue("size $size") {
+                bitmap.centerPixel() shouldBe Color.BLUE
+                bitmap.getPixel(size * 4 / 100, size / 2) shouldBe Color.RED
+            }
+        }
+    }
+
+    @Test
     fun `tints the monochrome layer over the background`() {
         val result =
             renderer.render(
@@ -104,10 +141,51 @@ class DefaultIconRendererTest {
     }
 
     @Test
-    fun `tints the foreground layer when the icon has no monochrome layer`() {
-        val result =
-            renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.BLUE)) }, tinted())
-        result.bitmap.centerPixel() shouldBe Color.GREEN
+    fun `draws two full layers of one color by their brightness`() = assertDrawnByBrightness()
+
+    @Config(sdk = [32])
+    @Test
+    fun `draws two full layers of one color by their brightness below Android 13`() = assertDrawnByBrightness()
+
+    private fun assertDrawnByBrightness() {
+        val result = renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.BLUE)) }, tinted())
+        result.bitmap.centerPixel() shouldBe 0xFFAAFF00.toInt()
+    }
+
+    @Test
+    fun `colors the mark in the background of an icon without foreground`() {
+        val background = LayerDrawable(arrayOf(ColorDrawable(Color.WHITE), InsetDrawable(ColorDrawable(Color.RED), 0.35f)))
+        for (size in listOf(64, 1024)) {
+            val style = tinted().copy(size = size, maskEnabled = true)
+            val bitmap = renderer.render(app { AdaptiveIconDrawable(background, null) }, style).bitmap
+            withClue("size $size") {
+                bitmap.centerPixel() shouldBe Color.GREEN
+                bitmap.getPixel(size / 8, size / 2) shouldBe Color.YELLOW
+                bitmap.getPixel(0, 0) shouldBe Color.TRANSPARENT
+            }
+        }
+    }
+
+    @Test
+    fun `gives the dark half of a picture the darker one of the chosen colors`() {
+        val halves =
+            createBitmap(432, 432).apply {
+                eraseColor(Color.WHITE)
+                setPixels(IntArray(216 * 432) { Color.BLACK }, 0, 216, 0, 0, 216, 432)
+            }
+        val icon = app { AdaptiveIconDrawable(ColorDrawable(Color.RED), BitmapDrawable(resources, halves)) }
+        for ((foregroundColor, backgroundColor) in listOf(Color.BLUE to Color.WHITE, Color.WHITE to Color.BLUE)) {
+            val bitmap = renderer.render(icon, filled(backgroundColor, foregroundColor = foregroundColor)).bitmap
+            bitmap.getPixel(4, 32) shouldBe Color.BLUE
+            bitmap.getPixel(60, 32) shouldBe Color.WHITE
+        }
+    }
+
+    @Test
+    fun `the coarser layer decides the sharp size when both layers make the mark`() {
+        val icon = load(app { AdaptiveIconDrawable(bitmap(324), bitmap(432)) })
+        icon.sharpUpTo(plain()) shouldBe 288
+        icon.sharpUpTo(tinted()) shouldBe 216
     }
 
     @Test
@@ -152,7 +230,7 @@ class DefaultIconRendererTest {
         val pretinted = ColorDrawable(Color.BLUE).apply { setTint(Color.TRANSPARENT) }
         val result =
             renderer.render(
-                app { AdaptiveIconDrawable(ColorDrawable(Color.RED), pretinted) },
+                app { AdaptiveIconDrawable(ColorDrawable(Color.RED), InsetDrawable(pretinted, 0.35f)) },
                 filled(backgroundColor = Color.MAGENTA),
             )
         result.bitmap.centerPixel() shouldBe Color.GREEN
@@ -196,22 +274,15 @@ class DefaultIconRendererTest {
         result.bitmap.centerPixel() shouldBe Color.BLUE
     }
 
-    @Config(sdk = [32])
     @Test
-    fun `tints the foreground layer below Android 13`() {
-        val result = renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.BLUE)) }, tinted())
-        result.bitmap.centerPixel() shouldBe Color.GREEN
-    }
-
-    @Test
-    fun `draws an adaptive icon without background as a whole drawable`() {
+    fun `draws the foreground of an adaptive icon without background`() {
         val result = renderer.render(app { AdaptiveIconDrawable(null, ColorDrawable(Color.BLUE)) }, plain(maskEnabled = true))
         result.kind shouldBe IconKind.ADAPTIVE
         result.bitmap.centerPixel() shouldBe Color.BLUE
     }
 
     @Test
-    fun `draws an adaptive icon without foreground as a whole drawable`() {
+    fun `draws the background of an adaptive icon without foreground`() {
         val result = renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), null) }, plain())
         result.kind shouldBe IconKind.ADAPTIVE
         result.bitmap.centerPixel() shouldBe Color.RED
@@ -237,6 +308,13 @@ class DefaultIconRendererTest {
                 bitmap.getPixel(0, 0) shouldBe Color.GREEN
             }
             renderer.render(maskable, plain()).bitmap.getPixel(0, 0) shouldBe Color.RED
+            every {
+                SeslApplicationPackageManagerReflector.semGetApplicationIconForIconTray(any(), any(), any())
+            } returns bitmap(216)
+            load(app { bitmap(192) }).run {
+                sharpUpTo(plain(maskEnabled = true)) shouldBe 216
+                sharpUpTo(plain()) shouldBe 192
+            }
         } finally {
             unmockkStatic(SeslApplicationPackageManagerReflector::class)
         }
@@ -262,6 +340,185 @@ class DefaultIconRendererTest {
         } finally {
             unmockkStatic(AppCompatResources::class)
         }
+    }
+
+    @Test
+    fun `keeps the tint of the app after color was on`() {
+        val tinted = ColorDrawable(Color.BLUE).apply { setTint(Color.CYAN) }
+        val icon = load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), InsetDrawable(tinted, 0.35f)) })
+        runBlocking {
+            icon.render(plain()).centerPixel() shouldBe Color.CYAN
+            icon.render(tinted()).centerPixel() shouldBe Color.GREEN
+            icon.render(plain()).centerPixel() shouldBe Color.CYAN
+        }
+    }
+
+    @Test
+    fun `colors a layer that cannot be copied`() {
+        val icon = AdaptiveIconDrawable(ColorDrawable(Color.RED), InsetDrawable(UncopyableColor(Color.BLUE), 0.35f))
+        val result = renderer.render(app { icon }, tinted())
+        result.bitmap.centerPixel() shouldBe Color.GREEN
+        result.bitmap.getPixel(10, 32) shouldBe Color.YELLOW
+    }
+
+    @Test
+    fun `draws the same pixels for a preview and a render at the same time as one after the other`() {
+        val icon = load(app { glyphIcon() })
+        val style = filled(backgroundColor = Color.MAGENTA, maskEnabled = true)
+        runBlocking {
+            val preview = icon.preview(style)
+            val render = icon.render(style)
+            repeat(20) {
+                val previews = async { icon.preview(style) }
+                val renders = async { icon.render(style) }
+                previews.await().sameAs(preview) shouldBe true
+                renders.await().sameAs(render) shouldBe true
+            }
+        }
+    }
+
+    @Test
+    fun `draws the preview for the screen, whatever the size of the style`() {
+        val icon = load(app { glyphIcon() })
+        runBlocking {
+            icon.preview(plain(size = 16)).width shouldBe 725
+            icon.preview(plain(size = 1024)).height shouldBe 725
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "xxxhdpi")
+    fun `limits the preview on a dense screen`() {
+        runBlocking { load(app { glyphIcon() }).preview(plain()).width shouldBe 768 }
+    }
+
+    @Test
+    @Config(qualifiers = "xxxhdpi")
+    fun `mixes the pixels of a bitmap at a small size`() {
+        val icon = app { AdaptiveIconDrawable(ColorDrawable(Color.RED), stripes(432)) }
+        for (size in listOf(36, 72, 144)) {
+            val bitmap = renderer.render(icon, plain(size = size)).bitmap
+            withClue("size $size") {
+                bitmap.width shouldBe size
+                bitmap.height shouldBe size
+                (4..11).forEach { Color.red(bitmap.getPixel(it, size / 2)) shouldBeInRange 126..129 }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "xxxhdpi")
+    fun `keeps every pixel of a bitmap at its own size`() {
+        val layered = renderer.render(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), stripes(432)) }, plain(size = 288)).bitmap
+        val flat = renderer.render(app { stripes(192) }, plain(size = 192)).bitmap
+        for (bitmap in listOf(layered, flat)) {
+            (4..7).map { bitmap.getPixel(it, 96) } shouldBe listOf(Color.BLACK, Color.WHITE, Color.WHITE, Color.BLACK)
+        }
+    }
+
+    @Test
+    fun `mixes the pixels of an icon without layers at a small size`() {
+        val bitmap = renderer.render(app { stripes(192) }, plain(size = 48)).bitmap
+        bitmap.width shouldBe 48
+        (4..11).forEach { Color.red(bitmap.getPixel(it, 24)) shouldBeInRange 126..129 }
+    }
+
+    @Test
+    fun `an icon is sharp up to the visible part of its bitmap`() {
+        foregroundSharpUpTo(bitmap(432)) shouldBe 288
+        foregroundSharpUpTo(bitmap(324)) shouldBe 216
+    }
+
+    @Test
+    fun `a margin around the bitmap raises the sharp size`() {
+        foregroundSharpUpTo(InsetDrawable(bitmap(432), 1 / 6f)) shouldBe 432
+    }
+
+    @Test
+    fun `the coarsest bitmap of a layer decides the sharp size`() {
+        foregroundSharpUpTo(LayerDrawable(arrayOf(bitmap(432), ColorDrawable(Color.BLUE), bitmap(324)))) shouldBe 216
+    }
+
+    @Test
+    fun `the shown state of a layer decides the sharp size`() {
+        val states = StateListDrawable().apply { addState(intArrayOf(), bitmap(432)) }
+        states.state = intArrayOf()
+        foregroundSharpUpTo(states) shouldBe 288
+    }
+
+    @Test
+    fun `a bitmap that keeps its own size is sharp up to the natural size of the icon`() {
+        foregroundSharpUpTo(bitmap(100).apply { gravity = Gravity.CENTER }) shouldBe 188
+    }
+
+    @Test
+    fun `a layer without bitmap is sharp at every size`() {
+        foregroundSharpUpTo(ColorDrawable(Color.BLUE)) shouldBe null
+        foregroundSharpUpTo(BitmapDrawable(resources, null as Bitmap?)) shouldBe null
+        foregroundSharpUpTo(InsetDrawable(null, 0)) shouldBe null
+    }
+
+    @Test
+    fun `the background decides the sharp size when the foreground is empty`() {
+        load(app { AdaptiveIconDrawable(bitmap(432), ColorDrawable(Color.TRANSPARENT)) }).sharpUpTo(plain()) shouldBe 288
+        load(app { AdaptiveIconDrawable(bitmap(432), null) }).sharpUpTo(plain()) shouldBe 288
+    }
+
+    @Test
+    fun `the themed layer decides the sharp size with color`() {
+        val icon = load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), bitmap(432), bitmap(324)) })
+        icon.sharpUpTo(plain()) shouldBe 288
+        icon.sharpUpTo(tinted()) shouldBe 216
+    }
+
+    @Test
+    fun `a legacy icon is sharp up to the width of its bitmap`() {
+        load(app { bitmap(192) }).sharpUpTo(plain(maskEnabled = true)) shouldBe 192
+    }
+
+    @Test
+    fun `a stretched bitmap is sharp only up to its coarser side`() {
+        fun stretched(
+            width: Int,
+            height: Int,
+        ) = BitmapDrawable(resources, createBitmap(width, height)).apply { setBounds(0, 0, 512, 512) }
+
+        stretched(width = 512, height = 32).sharpUpTo(512f) shouldBe 32
+        stretched(width = 32, height = 512).sharpUpTo(512f) shouldBe 32
+        stretched(width = 64, height = 64).sharpUpTo(512f) shouldBe 64
+    }
+
+    private val resources get() = ApplicationProvider.getApplicationContext<App>().resources
+
+    private fun bitmap(side: Int) = BitmapDrawable(resources, createBitmap(side, side).apply { eraseColor(Color.BLUE) })
+
+    /** Columns in the order black, white, white, black. */
+    private fun stripes(side: Int): BitmapDrawable {
+        val pixels = IntArray(side * side) { if (it % side % 4 in 1..2) Color.WHITE else Color.BLACK }
+        return BitmapDrawable(resources, createBitmap(side, side).apply { setPixels(pixels, 0, side, 0, 0, side, side) })
+    }
+
+    private fun foregroundSharpUpTo(foreground: Drawable): Int? =
+        load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), foreground) }).sharpUpTo(plain())
+
+    private fun load(applicationInfo: ApplicationInfo): AppIcon = runBlocking { renderer.load(applicationInfo) }
+
+    private fun DefaultIconRenderer.render(
+        applicationInfo: ApplicationInfo,
+        style: IconStyle,
+    ): Rendered =
+        runBlocking {
+            val icon = load(applicationInfo)
+            Rendered(icon.render(style), icon.kind)
+        }
+
+    private class Rendered(
+        val bitmap: Bitmap,
+        val kind: IconKind,
+    )
+
+    private class UncopyableColor(color: Int) : ColorDrawable(color) {
+        override fun getConstantState(): ConstantState? = null
     }
 
     private fun app(icon: () -> Drawable): ApplicationInfo =

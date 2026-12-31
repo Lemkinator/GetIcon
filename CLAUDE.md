@@ -83,12 +83,15 @@ Layered architecture (data/domain/ui) with ViewModels per activity:
 
 - **`data/`** — `UserSettings`: a common-utils `SettingsRepository` subclass,
   SharedPreferences-backed (icon size, mask, colors); `IconRenderer`: loads an app
-  label, and draws an app icon in an `IconStyle` and reports its `IconKind`; `ApkImporter`: creates the cache
+  label and an app icon as an `AppIcon`. `AppIcon` reports its `IconKind` and up to which size it is sharp, and draws a
+  preview for the screen or a render at the export size in an `IconStyle`, off the main thread and one at a time.
+  `OriginalIconLoader` takes the icon of the app's manifest at the highest density. `IconTones` holds the rule for "Color":
+  themed layer, else a plain one-color foreground, else contrast to the ground, else brightness; `ApkImporter`: creates the cache
   file, opens the picked document, parses the copied APK and checks for or deletes a cached APK; `PackageLookup`:
   lists the installed launcher apps and looks a package up by name
 - **`domain/`** — thin use cases: `GenerateIconUseCase`, `ProcessApkUseCase`, `GetInstalledAppsUseCase`,
   `GetApplicationInfoUseCase`. `domain/model/` holds
-  the value types the data layer shares (`IconStyle`, `IconKind`, `RenderedIcon`).
+  the value types the data layer shares (`IconStyle`, `IconKind`).
 - **`ui/`** — two activities + two ViewModels: `MainActivity` / `MainViewModel`
   (app picker + APK import), `IconActivity` / `IconViewModel` (icon preview + export). `ui/widget/AppPickerStrategy`
   is named as text in `activity_main.xml` (`app:strategy`).

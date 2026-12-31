@@ -19,97 +19,70 @@ package de.lemke.geticon.data
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.PorterDuff
+import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
-import android.os.Build.VERSION.SDK_INT
-import android.os.Build.VERSION_CODES.TIRAMISU
 import android.util.Log
 import androidx.appcompat.content.res.AppCompatResources
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.drawable.toDrawable
 import androidx.reflect.app.SeslApplicationPackageManagerReflector.semGetApplicationIconForIconTray
 import dagger.hilt.android.qualifiers.ApplicationContext
-import de.lemke.geticon.domain.model.IconKind
-import de.lemke.geticon.domain.model.IconStyle
-import de.lemke.geticon.domain.model.RenderedIcon
+import de.lemke.commonutils.di.DefaultDispatcher
 import javax.inject.Inject
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 interface IconRenderer {
     /** Loads the label of [applicationInfo], falling back to its package name. */
     fun label(applicationInfo: ApplicationInfo): String
 
-    /** Loads the icon of [applicationInfo] and draws it into a bitmap in [style]. */
-    fun render(
-        applicationInfo: ApplicationInfo,
-        style: IconStyle,
-    ): RenderedIcon
+    /** Loads the icon of [applicationInfo], falling back to a generic file picture. */
+    suspend fun load(applicationInfo: ApplicationInfo): AppIcon
 }
 
 class DefaultIconRenderer @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    private val originalIconLoader: OriginalIconLoader,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
 ) : IconRenderer {
     override fun label(applicationInfo: ApplicationInfo): String = applicationInfo.loadLabel(context.packageManager).toString()
 
-    override fun render(
-        applicationInfo: ApplicationInfo,
-        style: IconStyle,
-    ): RenderedIcon {
-        val size = style.size
-        val packageManager = context.packageManager
-        val appIcon = loadIcon(applicationInfo, packageManager) ?: return RenderedIcon(createBitmap(size, size), IconKind.LEGACY)
+    override suspend fun load(applicationInfo: ApplicationInfo): AppIcon =
+        withContext(dispatcher) {
+            val density = context.resources.displayMetrics.density
+            val previewSize = (MAX_PREVIEW_DP * density).roundToInt().coerceAtMost(MAX_PREVIEW_PX)
+            val icon = originalIconLoader.load(applicationInfo) ?: loadPhoneIcon(applicationInfo, density)
+            DefaultAppIcon(artworkOf(icon, applicationInfo.packageName), previewSize, dispatcher)
+        }
 
-        @SuppressLint("RestrictedApi")
-        val maskedAppIcon = semGetApplicationIconForIconTray(packageManager, applicationInfo.packageName, 1)
-        val kind =
-            when {
-                appIcon is AdaptiveIconDrawable -> IconKind.ADAPTIVE
-                maskedAppIcon != null -> IconKind.MASKABLE
-                else -> IconKind.LEGACY
-            }
-        val drawable = appIcon.mutate()
-        val bitmap =
-            when {
-                drawable is AdaptiveIconDrawable && drawable.foreground != null && drawable.background != null -> drawable.drawLayers(style)
-                style.maskEnabled && maskedAppIcon != null -> maskedAppIcon.toBitmap(size, size)
-                else -> drawable.toBitmap(size, size)
-            }
-        return RenderedIcon(bitmap, kind)
-    }
+    private fun artworkOf(
+        icon: LoadedIcon,
+        packageName: String,
+    ): IconArtwork =
+        when (val drawable = icon.drawable.mutate()) {
+            is AdaptiveIconDrawable -> LayeredArtwork(drawable, icon.themedLayer, icon.density)
+            else -> FlatArtwork(drawable, trayIcon(packageName))
+        }
+
+    @SuppressLint("RestrictedApi")
+    private fun trayIcon(packageName: String): Drawable? = semGetApplicationIconForIconTray(context.packageManager, packageName, 1)
 
     @Suppress("TooGenericExceptionCaught")
-    private fun loadIcon(
+    private fun loadPhoneIcon(
         applicationInfo: ApplicationInfo,
-        packageManager: PackageManager,
-    ): Drawable? =
+        density: Float,
+    ): LoadedIcon =
         try {
-            applicationInfo.loadIcon(packageManager)
+            LoadedIcon(applicationInfo.loadIcon(context.packageManager), density)
         } catch (e: Exception) {
             Log.w("DefaultIconRenderer", "loadIcon failed for ${applicationInfo.packageName}", e)
-            AppCompatResources.getDrawable(context, dev.oneuiproject.oneui.R.drawable.ic_oui_file_type_image)
+            val placeholder = AppCompatResources.getDrawable(context, dev.oneuiproject.oneui.R.drawable.ic_oui_file_type_image)
+            LoadedIcon(placeholder ?: Color.TRANSPARENT.toDrawable(), density)
         }
 
-    private fun AdaptiveIconDrawable.drawLayers(style: IconStyle): Bitmap {
-        val bitmap = createBitmap(style.size, style.size)
-        setBounds(0, 0, style.size, style.size)
-        var foreground = foreground.mutate()
-        if (style.colorEnabled && SDK_INT >= TIRAMISU) monochrome?.let { foreground = it.mutate() }
-        val canvas = Canvas(bitmap)
-        if (style.maskEnabled) canvas.clipPath(iconMask)
-        if (style.colorEnabled) {
-            canvas.drawColor(style.backgroundColor)
-            canvas.saveLayer(null, null)
-            foreground.setTintList(null)
-            foreground.draw(canvas)
-            canvas.drawColor(style.foregroundColor, PorterDuff.Mode.SRC_IN)
-            canvas.restore()
-        } else {
-            background.draw(canvas)
-            foreground.draw(canvas)
-        }
-        return bitmap
+    private companion object {
+        const val MAX_PREVIEW_DP = 276
+        const val MAX_PREVIEW_PX = 768
     }
 }

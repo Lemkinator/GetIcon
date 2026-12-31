@@ -29,6 +29,7 @@ import de.lemke.commonutils.ui.utils.BitmapExportStateHolder
 import de.lemke.commonutils.ui.utils.BitmapExporter
 import de.lemke.commonutils.ui.utils.DocumentPick
 import de.lemke.geticon.data.ApkImporter
+import de.lemke.geticon.data.AppIcon
 import de.lemke.geticon.data.IconRenderer
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_BACKGROUND_COLOR
@@ -37,16 +38,26 @@ import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.domain.GenerateIconUseCase
+import de.lemke.geticon.domain.GeneratedIcon
 import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class IconUiState(
-    val icon: Bitmap? = null,
+    val preview: Bitmap? = null,
     val appName: String = "",
     val style: IconStyle =
         IconStyle(
@@ -56,12 +67,14 @@ data class IconUiState(
             foregroundColor = DEFAULT_FOREGROUND_COLOR,
             backgroundColor = DEFAULT_BACKGROUND_COLOR,
         ),
-    val kind: IconKind = IconKind.LEGACY,
-    val fileName: String = "",
+    val kind: IconKind = IconKind.ADAPTIVE,
+    val sharpUpTo: Int? = null,
     val recentForegroundColors: List<Int> = listOf(DEFAULT_FOREGROUND_COLOR),
     val recentBackgroundColors: List<Int> = listOf(DEFAULT_BACKGROUND_COLOR),
-    val isLoading: Boolean = true,
-)
+) {
+    /** The size above which the icon gets blurry, or null while the chosen size is sharp. */
+    val blurryAbove: Int? get() = sharpUpTo?.takeIf { style.size > it }
+}
 
 /** Whether the screen must close. The activity shows a [Reason], finishes and then reports it handled. */
 sealed interface IconExit {
@@ -78,9 +91,8 @@ sealed interface IconExit {
 class IconViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val userSettings: UserSettings,
-    private val generateIcon: GenerateIconUseCase,
     private val renderer: IconRenderer,
-    exporter: BitmapExporter,
+    private val exporter: BitmapExporter,
     private val apkImporter: ApkImporter,
 ) : ViewModel() {
     private val applicationInfo: ApplicationInfo? = savedStateHandle.get<ApplicationInfo>(IconActivity.KEY_APPLICATION_INFO)
@@ -95,101 +107,125 @@ class IconViewModel @Inject constructor(
     val exit: StateFlow<IconExit>
         field = MutableStateFlow<IconExit>(IconExit.None)
 
+    private val loadedIcon: Deferred<AppIcon?> = viewModelScope.async { loadIcon() }
+
+    private var exportJob: Job? = null
+
     init {
-        val appInfo = applicationInfo
-        if (appInfo == null) {
-            exitWith(IconExit.AppNotFound)
-        } else {
-            viewModelScope.launch { loadInitialState(appInfo) }
-        }
+        viewModelScope.launch { loadedIcon.await()?.let { showPreviews(it) } }
     }
 
     override fun onCleared() {
         applicationInfo?.sourceDir?.let { apkImporter.discard(File(it)) }
     }
 
-    private suspend fun loadInitialState(appInfo: ApplicationInfo) {
-        val sourceFile = appInfo.sourceDir?.let { File(it) }
-        if (sourceFile != null && apkImporter.isCached(sourceFile) && !sourceFile.exists()) {
+    private suspend fun loadIcon(): AppIcon? {
+        val appInfo = applicationInfo?.takeUnless(::isDeletedImport)
+        if (appInfo == null) {
             exitWith(IconExit.AppNotFound)
-            return
+            return null
         }
-        runCatchingContained {
-            val recentForegroundColors = userSettings.recentForegroundColors
-            val recentBackgroundColors = userSettings.recentBackgroundColors
-            val style =
-                IconStyle(
-                    size = userSettings.iconSize,
-                    maskEnabled = userSettings.maskEnabled,
-                    colorEnabled = userSettings.colorEnabled,
-                    foregroundColor = recentForegroundColors.first(),
-                    backgroundColor = recentBackgroundColors.first(),
-                )
-            val appName = renderer.label(appInfo)
-            val icon = generateIcon(appInfo, style)
-            state.value =
-                IconUiState(
-                    icon = icon.bitmap,
-                    appName = appName,
-                    style = style,
-                    kind = icon.kind,
-                    fileName = icon.fileName,
-                    recentForegroundColors = recentForegroundColors,
-                    recentBackgroundColors = recentBackgroundColors,
-                    isLoading = false,
-                )
-        }.onFailure {
-            exitWith(IconExit.GenerateFailed)
+        return runCatchingContained {
+            showStoredSettings(appInfo)
+            renderer.load(appInfo)
+        }.onSuccess { icon -> state.update { it.copy(kind = icon.kind) } }
+            .onFailure { exitWith(IconExit.GenerateFailed) }
+            .getOrNull()
+    }
+
+    private fun isDeletedImport(appInfo: ApplicationInfo): Boolean {
+        val sourceFile = File(appInfo.sourceDir ?: return false)
+        return apkImporter.isCached(sourceFile) && !sourceFile.exists()
+    }
+
+    private fun showStoredSettings(appInfo: ApplicationInfo) {
+        val recentForegroundColors = userSettings.recentForegroundColors
+        val recentBackgroundColors = userSettings.recentBackgroundColors
+        state.value =
+            IconUiState(
+                appName = renderer.label(appInfo),
+                style =
+                    IconStyle(
+                        size = userSettings.iconSize,
+                        maskEnabled = userSettings.maskEnabled,
+                        colorEnabled = userSettings.colorEnabled,
+                        foregroundColor = recentForegroundColors.first(),
+                        backgroundColor = recentBackgroundColors.first(),
+                    ),
+                recentForegroundColors = recentForegroundColors,
+                recentBackgroundColors = recentBackgroundColors,
+            )
+    }
+
+    /** Draws one preview at a time; a change of the size draws none, and only the latest change during a drawing draws one. */
+    private suspend fun showPreviews(icon: AppIcon) {
+        state.map { it.style.copy(size = 0) }.distinctUntilChanged().collect { style ->
+            runCatchingContained { icon.preview(style) }
+                .onSuccess { preview -> state.update { it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(style)) } }
+                .onFailure { exitWith(IconExit.GenerateFailed) }
         }
     }
 
     fun onMaskChanged(enabled: Boolean) {
         userSettings.maskEnabled = enabled
-        regenerateIcon(state.value.withStyle { copy(maskEnabled = enabled) })
+        updateStyle { copy(maskEnabled = enabled) }
     }
 
     fun onColorChanged(enabled: Boolean) {
         userSettings.colorEnabled = enabled
-        regenerateIcon(state.value.withStyle { copy(colorEnabled = enabled) })
+        updateStyle { copy(colorEnabled = enabled) }
     }
 
     fun onSizeChanged(size: Int) {
         val clamped = size.coerceIn(MIN_ICON_SIZE, MAX_ICON_SIZE)
         if (clamped == state.value.style.size) return
         userSettings.iconSize = clamped
-        regenerateIcon(state.value.withStyle { copy(size = clamped) })
+        updateStyle { copy(size = clamped) }
     }
 
     fun onForegroundColorChanged(color: Int) {
         val recentColors = state.value.recentForegroundColors.withRecentColor(color)
         userSettings.recentForegroundColors = recentColors
-        regenerateIcon(state.value.withStyle { copy(foregroundColor = color) }.copy(recentForegroundColors = recentColors))
+        state.update { it.copy(style = it.style.copy(foregroundColor = color), recentForegroundColors = recentColors) }
     }
 
     fun onBackgroundColorChanged(color: Int) {
         val recentColors = state.value.recentBackgroundColors.withRecentColor(color)
         userSettings.recentBackgroundColors = recentColors
-        regenerateIcon(state.value.withStyle { copy(backgroundColor = color) }.copy(recentBackgroundColors = recentColors))
+        state.update { it.copy(style = it.style.copy(backgroundColor = color), recentBackgroundColors = recentColors) }
     }
 
     fun onSave() {
-        val current = state.value
-        val icon = current.icon ?: return
-        exportHolder.save(icon, current.fileName, userSettings.imageSaveLocation)
+        export { exportHolder.save(it.bitmap, it.fileName, userSettings.imageSaveLocation) }
     }
 
     fun onDocumentPicked(pick: DocumentPick) {
-        exportHolder.onDocumentPicked(pick, state.value.icon)
+        when (pick) {
+            is DocumentPick.Created -> {
+                viewModelScope.launch {
+                    val icon =
+                        try {
+                            generate()
+                        } catch (e: CancellationException) {
+                            withContext(NonCancellable) { exporter.deleteCreatedDocument(pick.uri) }
+                            throw e
+                        }
+                    exportHolder.onDocumentPicked(pick, icon?.bitmap)
+                }
+            }
+
+            DocumentPick.Canceled, DocumentPick.MissingUri -> {
+                exportHolder.onDocumentPicked(pick, null)
+            }
+        }
     }
 
     fun onCopy() {
-        val icon = state.value.icon ?: return
-        exportHolder.copy(icon)
+        export { exportHolder.copy(it.bitmap) }
     }
 
     fun onShare() {
-        val icon = state.value.icon ?: return
-        exportHolder.share(icon)
+        export { exportHolder.share(it.bitmap) }
     }
 
     fun onExportHandled(result: BitmapExport.Result) {
@@ -204,16 +240,23 @@ class IconViewModel @Inject constructor(
         exit.compareAndSet(IconExit.None, reason)
     }
 
-    // Runs on Main: a dispatcher switch cannot cancel mid-render and doubles bitmap allocations.
-    private fun regenerateIcon(newState: IconUiState) {
-        val appInfo = applicationInfo ?: return
-        runCatching {
-            val icon = generateIcon(appInfo, newState.style)
-            state.value = newState.copy(icon = icon.bitmap, kind = icon.kind, fileName = icon.fileName, isLoading = false)
-        }.onFailure {
-            exitWith(IconExit.GenerateFailed)
-        }
+    /** Draws the icon at its size and passes it to [start], unless an export already draws or runs. */
+    private fun export(start: (GeneratedIcon) -> Unit) {
+        if (state.value.preview == null || exportJob?.isActive == true || export.value == BitmapExport.Running) return
+        exportJob =
+            viewModelScope.launch {
+                val icon = generate()
+                if (icon == null) exitWith(IconExit.GenerateFailed) else start(icon)
+            }
+    }
+
+    private suspend fun generate(): GeneratedIcon? {
+        val icon = loadedIcon.await()
+        if (applicationInfo == null || icon == null) return null
+        return runCatchingContained { GenerateIconUseCase(applicationInfo, icon, state.value.style) }.getOrNull()
+    }
+
+    private fun updateStyle(transform: IconStyle.() -> IconStyle) {
+        state.update { it.copy(style = it.style.transform()) }
     }
 }
-
-private fun IconUiState.withStyle(transform: IconStyle.() -> IconStyle): IconUiState = copy(style = style.transform())

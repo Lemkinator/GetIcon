@@ -25,6 +25,7 @@ import dagger.hilt.android.testing.UninstallModules
 import de.lemke.commonutils.HiltTestRule
 import de.lemke.commonutils.bypassOobe
 import de.lemke.commonutils.data.SettingsRepository
+import de.lemke.commonutils.di.DefaultDispatcher
 import de.lemke.commonutils.di.IoDispatcher
 import de.lemke.geticon.R
 import de.lemke.geticon.di.AppCoroutinesModule
@@ -54,6 +55,11 @@ class LeaksDrawerItemTest {
     @IoDispatcher
     @JvmField
     val ioDispatcher: CoroutineDispatcher = Dispatchers.Main
+
+    @BindValue
+    @DefaultDispatcher
+    @JvmField
+    val defaultDispatcher: CoroutineDispatcher = Dispatchers.Main
 
     @Inject
     lateinit var settings: SettingsRepository

@@ -18,9 +18,7 @@ package de.lemke.geticon.domain
 
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
-import de.lemke.geticon.data.FakeIconRenderer
-import de.lemke.geticon.data.FakeIconRenderer.Render
-import de.lemke.geticon.domain.model.IconKind
+import de.lemke.geticon.data.FakeAppIcon
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ShouldSpec
@@ -33,11 +31,12 @@ class GenerateIconUseCaseTest : ShouldSpec(
         val bitmap = mockk<Bitmap>()
         val app = ApplicationInfo().apply { packageName = "com.example.app" }
         val style = IconStyle(size = 256, maskEnabled = true, colorEnabled = false, foregroundColor = -1, backgroundColor = -16547330)
+        val generateIcon = GenerateIconUseCase
 
-        should("return the rendered icon with its kind and export file name") {
-            val renderer = FakeIconRenderer(bitmap).apply { kind = IconKind.MASKABLE }
-            GenerateIconUseCase(renderer)(app, style) shouldBe GeneratedIcon(bitmap, IconKind.MASKABLE, "com.example.app_mask")
-            renderer.renders shouldBe listOf(Render(app, style))
+        should("return the rendered icon with its export file name") {
+            val icon = FakeAppIcon(bitmap, preview = mockk())
+            generateIcon(app, icon, style) shouldBe GeneratedIcon(bitmap, "com.example.app_mask")
+            icon.renders shouldBe listOf(style)
         }
 
         listOf(
@@ -47,14 +46,14 @@ class GenerateIconUseCaseTest : ShouldSpec(
             Triple(false, true, "com.example.app_default_mono"),
         ).forEach { (mask, color, fileName) ->
             should("name the export file $fileName for mask=$mask color=$color") {
-                val icon = GenerateIconUseCase(FakeIconRenderer(bitmap))(app, style.copy(maskEnabled = mask, colorEnabled = color))
+                val icon = generateIcon(app, FakeAppIcon(bitmap), style.copy(maskEnabled = mask, colorEnabled = color))
                 icon.fileName shouldBe fileName
             }
         }
 
         should("propagate a render failure") {
-            val renderer = FakeIconRenderer(bitmap).apply { failure = IOException("render failed") }
-            shouldThrow<IOException> { GenerateIconUseCase(renderer)(app, style) }.message shouldBe "render failed"
+            val icon = FakeAppIcon(bitmap).apply { failure = IOException("render failed") }
+            shouldThrow<IOException> { generateIcon(app, icon, style) }.message shouldBe "render failed"
         }
     },
 )

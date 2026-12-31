@@ -32,17 +32,17 @@ import de.lemke.commonutils.ui.utils.DocumentPick
 import de.lemke.commonutils.ui.utils.FakeBitmapExporter
 import de.lemke.commonutils.ui.utils.FakeBitmapExporter.Call
 import de.lemke.geticon.data.FakeApkImporter
+import de.lemke.geticon.data.FakeAppIcon
 import de.lemke.geticon.data.FakeIconRenderer
-import de.lemke.geticon.data.FakeIconRenderer.Render
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
-import de.lemke.geticon.domain.GenerateIconUseCase
 import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
@@ -61,12 +61,14 @@ class IconViewModelTest : ShouldSpec(
     {
         lateinit var userSettings: UserSettings
         lateinit var exporter: FakeBitmapExporter
+        lateinit var appIcon: FakeAppIcon
         lateinit var renderer: FakeIconRenderer
         lateinit var apkImporter: FakeApkImporter
 
         val defaultForegroundColors = listOf(UserSettings.DEFAULT_FOREGROUND_COLOR)
         val defaultBackgroundColors = listOf(UserSettings.DEFAULT_BACKGROUND_COLOR)
         val icon = mockk<Bitmap>()
+        val preview = mockk<Bitmap>()
         val defaultStyle =
             IconStyle(
                 size = 512,
@@ -75,11 +77,13 @@ class IconViewModelTest : ShouldSpec(
                 foregroundColor = -1,
                 backgroundColor = 0xFF0381FE.toInt(),
             )
+        val previewStyle = defaultStyle.copy(size = 0)
 
         beforeEach {
             userSettings = UserSettings(FakeSharedPreferences())
             exporter = FakeBitmapExporter()
-            renderer = FakeIconRenderer(icon)
+            appIcon = FakeAppIcon(icon, preview)
+            renderer = FakeIconRenderer(appIcon)
             apkImporter = FakeApkImporter()
         }
 
@@ -91,18 +95,14 @@ class IconViewModelTest : ShouldSpec(
                 it.sourceDir = sourceFile.absolutePath
             }
 
+        fun handleOf(appInfo: ApplicationInfo?): SavedStateHandle =
+            if (appInfo != null) SavedStateHandle(mapOf(IconActivity.KEY_APPLICATION_INFO to appInfo)) else SavedStateHandle()
+
         fun buildViewModel(
             appInfo: ApplicationInfo? = null,
             settings: UserSettings = userSettings,
-        ): IconViewModel {
-            val handle =
-                if (appInfo != null) {
-                    SavedStateHandle(mapOf(IconActivity.KEY_APPLICATION_INFO to appInfo))
-                } else {
-                    SavedStateHandle()
-                }
-            return IconViewModel(handle, settings, GenerateIconUseCase(renderer), renderer, exporter, apkImporter)
-        }
+            handle: SavedStateHandle = handleOf(appInfo),
+        ) = IconViewModel(handle, settings, renderer, exporter, apkImporter)
 
         context("null applicationInfo") {
             should("exit with AppNotFound immediately") {
@@ -137,7 +137,8 @@ class IconViewModelTest : ShouldSpec(
             should("onMaskChanged renders nothing when applicationInfo is null") {
                 val viewModel = buildViewModel(appInfo = null)
                 viewModel.onMaskChanged(false)
-                renderer.renders shouldBe emptyList()
+                renderer.loaded shouldBe emptyList()
+                appIcon.previews shouldBe emptyList()
             }
 
             should("onCleared does nothing when applicationInfo is null") {
@@ -157,17 +158,74 @@ class IconViewModelTest : ShouldSpec(
         context("valid applicationInfo") {
             val appInfo = ApplicationInfo().also { it.packageName = "com.example.test" }
 
-            should("load the initial style from userSettings and render the app in it") {
+            should("load the initial style from userSettings and preview the app in it") {
                 val viewModel = buildViewModel(appInfo)
                 viewModel.state.value.style shouldBe defaultStyle
-                renderer.renders shouldBe listOf(Render(appInfo, defaultStyle))
+                renderer.loaded shouldBe listOf(appInfo)
+                appIcon.previews shouldBe listOf(previewStyle)
+                appIcon.renders shouldBe emptyList()
             }
 
-            should("hold the kind and bitmap of the rendered icon after init") {
-                renderer.kind = IconKind.MASKABLE
+            should("hold the kind, the preview and the sharp size of the icon after init") {
+                appIcon.kind = IconKind.MASKABLE
+                appIcon.sharpUpTo = 288
                 val viewModel = buildViewModel(appInfo)
                 viewModel.state.value.kind shouldBe IconKind.MASKABLE
-                viewModel.state.value.icon shouldBe icon
+                viewModel.state.value.preview shouldBe preview
+                viewModel.state.value.sharpUpTo shouldBe 288
+            }
+
+            should("name the size above which the icon gets blurry only while the chosen size is larger") {
+                appIcon.sharpUpTo = 288
+                val viewModel = buildViewModel(appInfo)
+                viewModel.state.value.blurryAbove shouldBe 288
+                viewModel.onSizeChanged(289)
+                viewModel.state.value.blurryAbove shouldBe 288
+                viewModel.onSizeChanged(288)
+                viewModel.state.value.blurryAbove shouldBe null
+            }
+
+            should("show name and stored settings and take changes while the icon loads") {
+                renderer.gate = CompletableDeferred()
+                renderer.label = "Example"
+                userSettings.colorEnabled = true
+                userSettings.iconSize = 192
+                val viewModel = buildViewModel(appInfo)
+                viewModel.state.value.appName shouldBe "Example"
+                viewModel.state.value.preview shouldBe null
+                viewModel.state.value.style shouldBe defaultStyle.copy(size = 192, colorEnabled = true)
+                viewModel.onMaskChanged(false)
+                renderer.gate?.complete(Unit)
+                viewModel.state.value.style shouldBe defaultStyle.copy(size = 192, colorEnabled = true, maskEnabled = false)
+                appIcon.previews shouldBe listOf(previewStyle.copy(colorEnabled = true, maskEnabled = false))
+            }
+
+            should("load the icon once for several changes") {
+                val viewModel = buildViewModel(appInfo)
+                viewModel.onMaskChanged(false)
+                viewModel.onColorChanged(true)
+                viewModel.onForegroundColorChanged(0xFF00FF00.toInt())
+                renderer.loaded shouldBe listOf(appInfo)
+                appIcon.previews.size shouldBe 4
+            }
+
+            should("draw no new preview when only the size changes") {
+                val viewModel = buildViewModel(appInfo)
+                listOf(300, 301, 302).forEach(viewModel::onSizeChanged)
+                appIcon.previews shouldBe listOf(previewStyle)
+                viewModel.state.value.style.size shouldBe 302
+            }
+
+            should("draw only the first and the last of the changes made during a drawing") {
+                val gate = CompletableDeferred<Unit>()
+                appIcon.gate = gate
+                val viewModel = buildViewModel(appInfo)
+                val colors = listOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFF0000FF.toInt())
+                colors.forEach(viewModel::onForegroundColorChanged)
+                gate.complete(Unit)
+                appIcon.previews shouldBe listOf(previewStyle, previewStyle.copy(foregroundColor = 0xFF0000FF.toInt()))
+                viewModel.state.value.preview shouldBe preview
+                viewModel.state.value.recentForegroundColors shouldBe colors.reversed() + defaultForegroundColors
             }
 
             should("hold the label of the app as the app name") {
@@ -176,7 +234,7 @@ class IconViewModelTest : ShouldSpec(
                 viewModel.state.value.appName shouldBe "Example"
             }
 
-            should("load the label once and keep it across a re-render") {
+            should("load the label once and keep it across a new preview") {
                 renderer.label = "Example"
                 val viewModel = buildViewModel(appInfo)
                 renderer.label = "Renamed"
@@ -195,31 +253,25 @@ class IconViewModelTest : ShouldSpec(
                 viewModel.state.value.recentBackgroundColors shouldBe defaultBackgroundColors
             }
 
-            should("onMaskChanged renders the icon unmasked") {
+            should("onMaskChanged previews the icon unmasked") {
                 val viewModel = buildViewModel(appInfo)
                 viewModel.onMaskChanged(false)
                 viewModel.state.value.style shouldBe defaultStyle.copy(maskEnabled = false)
-                renderer.renders.last() shouldBe Render(appInfo, defaultStyle.copy(maskEnabled = false))
+                appIcon.previews.last() shouldBe previewStyle.copy(maskEnabled = false)
             }
 
-            should("onColorChanged renders the icon tinted") {
+            should("onColorChanged previews the icon tinted") {
                 val viewModel = buildViewModel(appInfo)
                 viewModel.onColorChanged(true)
                 viewModel.state.value.style shouldBe defaultStyle.copy(colorEnabled = true)
-                renderer.renders.last() shouldBe Render(appInfo, defaultStyle.copy(colorEnabled = true))
+                appIcon.previews.last() shouldBe previewStyle.copy(colorEnabled = true)
             }
 
-            should("onSizeChanged renders the icon at the new size") {
+            should("onSizeChanged keeps the state for the current size") {
                 val viewModel = buildViewModel(appInfo)
-                viewModel.onSizeChanged(300)
-                viewModel.state.value.style.size shouldBe 300
-                renderer.renders.last() shouldBe Render(appInfo, defaultStyle.copy(size = 300))
-            }
-
-            should("onSizeChanged renders nothing for the current size") {
-                val viewModel = buildViewModel(appInfo)
+                val state = viewModel.state.value
                 viewModel.onSizeChanged(512)
-                renderer.renders shouldBe listOf(Render(appInfo, defaultStyle))
+                viewModel.state.value shouldBeSameInstanceAs state
             }
 
             should("onSizeChanged clamps value below MIN_ICON_SIZE to MIN_ICON_SIZE") {
@@ -247,7 +299,7 @@ class IconViewModelTest : ShouldSpec(
                 val newColor = 0xFFFF0000.toInt()
                 viewModel.onForegroundColorChanged(newColor)
                 viewModel.state.value.recentForegroundColors shouldBe listOf(newColor, -1)
-                renderer.renders.last() shouldBe Render(appInfo, defaultStyle.copy(foregroundColor = newColor))
+                appIcon.previews.last() shouldBe previewStyle.copy(foregroundColor = newColor)
             }
 
             should("onForegroundColorChanged deduplicates recent colors") {
@@ -265,7 +317,7 @@ class IconViewModelTest : ShouldSpec(
                 val newColor = 0xFF00FF00.toInt()
                 viewModel.onBackgroundColorChanged(newColor)
                 viewModel.state.value.recentBackgroundColors shouldBe listOf(newColor, 0xFF0381FE.toInt())
-                renderer.renders.last() shouldBe Render(appInfo, defaultStyle.copy(backgroundColor = newColor))
+                appIcon.previews.last() shouldBe previewStyle.copy(backgroundColor = newColor)
             }
 
             should("onMaskChanged writes maskEnabled to userSettings") {
@@ -307,86 +359,60 @@ class IconViewModelTest : ShouldSpec(
                 cachedApk.exists() shouldBe false
             }
 
-            should("isLoading is false after initial load completes") {
-                val viewModel = buildViewModel(appInfo)
-                viewModel.state.value.isLoading shouldBe false
-            }
-
-            should("isLoading is false after regenerateIcon completes") {
-                val viewModel = buildViewModel(appInfo)
-                viewModel.onMaskChanged(false)
-                viewModel.state.value.isLoading shouldBe false
-            }
-
-            should("isLoading is false when regenerateIcon throws OutOfMemoryError") {
-                val viewModel = buildViewModel(appInfo)
-                renderer.failure = OutOfMemoryError("oom")
-                viewModel.onMaskChanged(false)
-                viewModel.state.value.isLoading shouldBe false
-            }
-
-            should("exit with GenerateFailed when rendering throws IOException in loadInitialState") {
+            should("exit with GenerateFailed when loading throws IOException") {
                 renderer.failure = IOException("io error")
                 val viewModel = buildViewModel(appInfo)
                 viewModel.exit.value shouldBe IconExit.GenerateFailed
             }
 
-            should("exit with GenerateFailed when rendering throws OutOfMemoryError in loadInitialState") {
+            should("exit with GenerateFailed when loading throws OutOfMemoryError") {
                 renderer.failure = OutOfMemoryError("oom")
                 val viewModel = buildViewModel(appInfo)
                 viewModel.exit.value shouldBe IconExit.GenerateFailed
             }
 
-            should("exit with GenerateFailed when rendering throws RuntimeException in loadInitialState") {
+            should("exit with GenerateFailed when loading throws RuntimeException") {
                 renderer.failure = RuntimeException("crash")
                 val viewModel = buildViewModel(appInfo)
                 viewModel.exit.value shouldBe IconExit.GenerateFailed
             }
 
-            should("exit with GenerateFailed when rendering throws OutOfMemoryError in regenerateIcon") {
-                val viewModel = buildViewModel(appInfo)
-                renderer.failure = OutOfMemoryError("oom")
-                viewModel.exit.test {
-                    awaitItem() shouldBe IconExit.None
-                    viewModel.onMaskChanged(false)
-                    awaitItem() shouldBe IconExit.GenerateFailed
+            listOf(OutOfMemoryError("oom"), RuntimeException("crash")).forEach { failure ->
+                should("exit with GenerateFailed when a preview throws ${failure::class.simpleName}") {
+                    val viewModel = buildViewModel(appInfo)
+                    appIcon.failure = failure
+                    viewModel.exit.test {
+                        awaitItem() shouldBe IconExit.None
+                        viewModel.onMaskChanged(false)
+                        awaitItem() shouldBe IconExit.GenerateFailed
+                    }
                 }
             }
 
-            should("exit with GenerateFailed when rendering throws RuntimeException in regenerateIcon") {
-                val viewModel = buildViewModel(appInfo)
-                renderer.failure = RuntimeException("crash")
-                viewModel.exit.test {
-                    awaitItem() shouldBe IconExit.None
-                    viewModel.onMaskChanged(false)
-                    awaitItem() shouldBe IconExit.GenerateFailed
-                }
-            }
-
-            should("exit with AppNotFound when temp APK file was deleted before loadInitialState (process death)") {
+            should("exit with AppNotFound when temp APK file was deleted before the icon loads (process death)") {
                 val viewModel = buildViewModel(appInfoAt(File(apkImporter.cacheDir, "deleted.apk")))
                 viewModel.exit.value shouldBe IconExit.AppNotFound
             }
 
-            should("render an app whose missing APK lies outside the cache") {
+            should("preview an app whose missing APK lies outside the cache") {
                 val viewModel = buildViewModel(appInfoAt(File(apkImporter.cacheDir.parentFile, "missing_${System.nanoTime()}.apk")))
-                viewModel.state.value.isLoading shouldBe false
+                viewModel.state.value.preview shouldBe preview
                 viewModel.exit.value shouldBe IconExit.None
             }
 
-            should("exit with GenerateFailed when rendering throws a foreign CancellationException in loadInitialState") {
+            should("exit with GenerateFailed when loading throws a foreign CancellationException") {
                 renderer.failure = CancellationException("cancelled")
                 val viewModel = buildViewModel(appInfo)
                 viewModel.exit.value shouldBe IconExit.GenerateFailed
             }
 
             listOf(CancellationException("cancelled"), RuntimeException("crash")).forEach { failure ->
-                should("not exit when the view model is cleared while loadInitialState renders and throws ${failure::class.simpleName}") {
+                should("not exit when the view model is cleared while the icon loads and throws ${failure::class.simpleName}") {
                     val main = StandardTestDispatcher()
                     Dispatchers.setMain(main)
                     try {
                         lateinit var viewModel: IconViewModel
-                        renderer.onRender = {
+                        renderer.onLoad = {
                             viewModel.clearForTest()
                             throw failure
                         }
@@ -399,15 +425,8 @@ class IconViewModelTest : ShouldSpec(
                 }
             }
 
-            should("a failure while an exit waits for the activity keeps the waiting exit") {
-                renderer.failure = RuntimeException("crash")
-                val viewModel = buildViewModel(appInfoAt(File(apkImporter.cacheDir, "deleted.apk")))
-                viewModel.onMaskChanged(false)
-                viewModel.exit.value shouldBe IconExit.AppNotFound
-            }
-
             should("a failure after the handled exit exits again") {
-                renderer.failure = RuntimeException("crash")
+                appIcon.failure = RuntimeException("crash")
                 val viewModel = buildViewModel(appInfo)
                 viewModel.onExitHandled(IconExit.GenerateFailed)
                 viewModel.onMaskChanged(false)
@@ -417,11 +436,6 @@ class IconViewModelTest : ShouldSpec(
             should("a successful load leaves the exit at None") {
                 val viewModel = buildViewModel(appInfo)
                 viewModel.exit.value shouldBe IconExit.None
-            }
-
-            should("state holds the file name of the generated icon") {
-                val viewModel = buildViewModel(appInfo)
-                viewModel.state.value.fileName shouldBe "com.example.test_mask"
             }
 
             should("onForegroundColorChanged caps recent colors to the six newest") {
@@ -448,6 +462,36 @@ class IconViewModelTest : ShouldSpec(
                     viewModel.export.value shouldBe BitmapExport.OpenPicker(fileName)
                 }
 
+                should("onSave draws the icon once at the chosen size and saves that bitmap") {
+                    val viewModel = buildViewModel(appInfo)
+                    viewModel.onSizeChanged(302)
+                    viewModel.onSave()
+                    appIcon.renders shouldBe listOf(defaultStyle.copy(size = 302))
+                    exporter.calls shouldBe listOf(Call.SaveToDirectory(SaveLocation.CUSTOM, icon, fileName))
+                }
+
+                should("a second tap while the icon is drawn does nothing") {
+                    val viewModel = buildViewModel(appInfo)
+                    val gate = CompletableDeferred<Unit>()
+                    appIcon.gate = gate
+                    viewModel.onSave()
+                    viewModel.onSave()
+                    viewModel.onShare()
+                    exporter.calls shouldBe emptyList()
+                    gate.complete(Unit)
+                    appIcon.renders shouldBe listOf(defaultStyle)
+                    exporter.calls shouldBe listOf(Call.SaveToDirectory(SaveLocation.CUSTOM, icon, fileName))
+                }
+
+                should("exit with GenerateFailed and export nothing when the drawing for an export fails") {
+                    val viewModel = buildViewModel(appInfo)
+                    appIcon.failure = OutOfMemoryError("oom")
+                    viewModel.onShare()
+                    viewModel.exit.value shouldBe IconExit.GenerateFailed
+                    exporter.calls shouldBe emptyList()
+                    viewModel.export.value shouldBe BitmapExport.Idle
+                }
+
                 should("an export is Running until its work returns, and a second tap meanwhile does nothing") {
                     val gate = CompletableDeferred<Unit>()
                     exporter.gate = gate
@@ -460,6 +504,7 @@ class IconViewModelTest : ShouldSpec(
                         viewModel.onCopy()
                         viewModel.onShare()
                         exporter.calls.size shouldBe 1
+                        appIcon.renders.size shouldBe 1
                         gate.complete(Unit)
                         awaitItem() shouldBe BitmapExport.OpenPicker(fileName)
                     }
@@ -513,7 +558,7 @@ class IconViewModelTest : ShouldSpec(
                     viewModel.export.value shouldBe BitmapExport.SaveFinished(BitmapSaveResult.Saved(SaveLocation.CUSTOM))
                 }
 
-                should("onDocumentPicked hands a failed generation's missing icon to the write, which reports WriteFailed") {
+                should("onDocumentPicked hands the missing icon of a failed load to the write, which reports WriteFailed") {
                     renderer.failure = IOException("generation failed")
                     exporter.documentResult = BitmapSaveResult.WriteFailed
                     val uri = mockk<Uri>()
@@ -521,6 +566,76 @@ class IconViewModelTest : ShouldSpec(
                     viewModel.onDocumentPicked(DocumentPick.Created(uri))
                     exporter.calls shouldBe listOf(Call.SaveToCreatedDocument(uri, null))
                     viewModel.export.value shouldBe BitmapExport.SaveFinished(BitmapSaveResult.WriteFailed)
+                }
+
+                should("onDocumentPicked deletes the document when the drawing fails") {
+                    val uri = mockk<Uri>()
+                    val viewModel = buildViewModel(appInfo)
+                    appIcon.failure = OutOfMemoryError("oom")
+                    viewModel.onDocumentPicked(DocumentPick.Created(uri))
+                    exporter.deletedDocuments shouldBe listOf(uri)
+                    viewModel.export.value shouldBe BitmapExport.SaveFinished(BitmapSaveResult.WriteFailed)
+                }
+
+                should("onDocumentPicked deletes the document when there is no app") {
+                    val uri = mockk<Uri>()
+                    buildViewModel(appInfo = null).onDocumentPicked(DocumentPick.Created(uri))
+                    exporter.deletedDocuments shouldBe listOf(uri)
+                }
+
+                should("onDocumentPicked before the icon is loaded writes the icon in the stored style (process death)") {
+                    val handle = handleOf(appInfo)
+                    buildViewModel(handle = handle).run {
+                        onSizeChanged(1024)
+                        onColorChanged(true)
+                        onSave()
+                        clearForTest()
+                    }
+                    appIcon.renders.clear()
+                    exporter = FakeBitmapExporter()
+                    val gate = CompletableDeferred<Unit>()
+                    renderer.gate = gate
+                    val uri = mockk<Uri>()
+                    val viewModel = buildViewModel(handle = handle)
+                    viewModel.onDocumentPicked(DocumentPick.Created(uri))
+                    exporter.calls shouldBe emptyList()
+                    gate.complete(Unit)
+                    appIcon.renders shouldBe listOf(defaultStyle.copy(size = 1024, colorEnabled = true))
+                    exporter.calls shouldBe listOf(Call.SaveToCreatedDocument(uri, icon))
+                }
+
+                should("onDocumentPicked before a load that fails deletes the document") {
+                    val gate = CompletableDeferred<Unit>()
+                    renderer.gate = gate
+                    renderer.failure = IOException("load failed")
+                    val uri = mockk<Uri>()
+                    val viewModel = buildViewModel(appInfo)
+                    viewModel.onDocumentPicked(DocumentPick.Created(uri))
+                    gate.complete(Unit)
+                    exporter.deletedDocuments shouldBe listOf(uri)
+                    viewModel.exit.value shouldBe IconExit.GenerateFailed
+                }
+
+                should("onDocumentPicked during the drawing for an export still writes the document") {
+                    val gate = CompletableDeferred<Unit>()
+                    val uri = mockk<Uri>()
+                    val viewModel = buildViewModel(appInfo)
+                    appIcon.gate = gate
+                    viewModel.onDocumentPicked(DocumentPick.Created(uri))
+                    viewModel.onSave()
+                    gate.complete(Unit)
+                    exporter.calls.first() shouldBe Call.SaveToCreatedDocument(uri, icon)
+                    exporter.deletedDocuments shouldBe emptyList()
+                }
+
+                should("leaving while the icon is drawn for a picked document deletes that document") {
+                    val uri = mockk<Uri>()
+                    val viewModel = buildViewModel(appInfo)
+                    appIcon.gate = CompletableDeferred()
+                    viewModel.onDocumentPicked(DocumentPick.Created(uri))
+                    viewModel.clearForTest()
+                    exporter.calls shouldBe listOf(Call.DeleteCreatedDocument(uri))
+                    exporter.deletedDocuments shouldBe listOf(uri)
                 }
 
                 should("onDocumentPicked holds WriteFailed for a result without a URI") {
@@ -533,11 +648,12 @@ class IconViewModelTest : ShouldSpec(
                 should("onDocumentPicked stays silent for a canceled picker") {
                     val viewModel = buildViewModel(appInfo)
                     viewModel.onDocumentPicked(DocumentPick.Canceled)
+                    appIcon.renders shouldBe emptyList()
                     exporter.calls shouldBe emptyList()
                     viewModel.export.value shouldBe BitmapExport.Idle
                 }
 
-                should("a regenerated icon keeps the running export") {
+                should("a changed size keeps the running export") {
                     exporter.gate = CompletableDeferred()
                     val viewModel = buildViewModel(appInfo)
                     viewModel.onShare()

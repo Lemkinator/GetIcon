@@ -20,6 +20,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.view.View
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,6 +28,7 @@ import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.testing.HiltAndroidTest
 import de.lemke.commonutils.HiltTestRule
+import de.lemke.commonutils.waitUntil
 import de.lemke.geticon.R
 import io.kotest.matchers.shouldBe
 import org.junit.Before
@@ -56,6 +58,7 @@ class IconActivityTest {
                     .putExtra(IconActivity.KEY_APPLICATION_INFO, appInfo),
             ).use { scenario ->
                 scenario.state.isAtLeast(Lifecycle.State.CREATED) shouldBe true
+                scenario.waitUntil { ViewModelProvider(this)[IconViewModel::class.java].state.value.preview != null }
                 scenario.onActivity { activity ->
                     activity.findViewById<View>(R.id.icon).isShown shouldBe true
                 }

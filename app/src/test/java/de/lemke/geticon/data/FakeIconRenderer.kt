@@ -20,39 +20,63 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
-import de.lemke.geticon.domain.model.RenderedIcon
+import kotlinx.coroutines.CompletableDeferred
 
 /**
- * Labels every app [label] and renders every icon as [bitmap] of [kind], or runs [onRender] and then throws [failure] once set;
+ * Labels every app [label] and loads [icon] for it, or runs [onLoad], waits for [gate] and then throws [failure] once set;
  * records each call.
  */
 internal class FakeIconRenderer(
-    var bitmap: Bitmap,
+    val icon: FakeAppIcon,
 ) : IconRenderer {
-    var kind: IconKind = IconKind.ADAPTIVE
     var label: String = "Example App"
     var failure: Throwable? = null
-    var onRender: () -> Unit = {}
+    var gate: CompletableDeferred<Unit>? = null
+    var onLoad: () -> Unit = {}
     val labeled = mutableListOf<ApplicationInfo>()
-    val renders = mutableListOf<Render>()
+    val loaded = mutableListOf<ApplicationInfo>()
 
     override fun label(applicationInfo: ApplicationInfo): String {
         labeled += applicationInfo
         return label
     }
 
-    override fun render(
-        applicationInfo: ApplicationInfo,
-        style: IconStyle,
-    ): RenderedIcon {
-        renders += Render(applicationInfo, style)
-        onRender()
+    override suspend fun load(applicationInfo: ApplicationInfo): AppIcon {
+        loaded += applicationInfo
+        onLoad()
+        gate?.await()
         failure?.let { throw it }
-        return RenderedIcon(bitmap, kind)
+        return icon
+    }
+}
+
+/** Draws every preview as [preview] and every render as [bitmap]; waits for [gate] and throws [failure] once set; records each style. */
+internal class FakeAppIcon(
+    val bitmap: Bitmap,
+    val preview: Bitmap = bitmap,
+) : AppIcon {
+    override var kind: IconKind = IconKind.ADAPTIVE
+    var sharpUpTo: Int? = null
+    var failure: Throwable? = null
+    var gate: CompletableDeferred<Unit>? = null
+    val previews = mutableListOf<IconStyle>()
+    val renders = mutableListOf<IconStyle>()
+
+    override fun sharpUpTo(style: IconStyle): Int? = sharpUpTo
+
+    override suspend fun preview(style: IconStyle): Bitmap {
+        previews += style
+        return drawn(preview)
     }
 
-    data class Render(
-        val applicationInfo: ApplicationInfo,
-        val style: IconStyle,
-    )
+    override suspend fun render(style: IconStyle): Bitmap {
+        renders += style
+        return drawn(bitmap)
+    }
+
+    private suspend fun drawn(result: Bitmap): Bitmap {
+        gate?.await()
+        failure?.let { throw it }
+        return result
+    }
 }

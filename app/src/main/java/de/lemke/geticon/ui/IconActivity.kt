@@ -17,7 +17,11 @@
 package de.lemke.geticon.ui
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+import android.text.style.TextAppearanceSpan
 import android.view.Menu
 import android.view.MenuItem
 import android.view.ViewGroup.MarginLayoutParams
@@ -45,6 +49,7 @@ import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.databinding.ActivityIconBinding
 import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
+import dev.oneuiproject.oneui.ktx.dpToPx
 import dev.oneuiproject.oneui.ktx.hideSoftInput
 import dev.oneuiproject.oneui.ktx.onProgressChanged
 import dev.oneuiproject.oneui.layout.ToolbarLayout
@@ -78,6 +83,11 @@ class IconActivity : AbsFloatingScrollActivity() {
         collectState(viewModel.exit, minActiveState = RESUMED) { if (it is IconExit.Reason) onExit(it) }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updatePictureSide()
+    }
+
     override fun getLayout(): ToolbarLayout = binding.root
 
     override fun getScrollingView(): SeslScrollable = binding.preview
@@ -105,7 +115,7 @@ class IconActivity : AbsFloatingScrollActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (viewModel.state.value.icon == null) return super.onOptionsItemSelected(item)
+        if (viewModel.state.value.preview == null) return super.onOptionsItemSelected(item)
         return when (item.itemId) {
             R.id.menu_item_icon_save_as_image -> singleLaunchMenuItem { viewModel.onSave() }
             R.id.menu_item_icon_share -> singleLaunchMenuItem { viewModel.onShare() }
@@ -113,7 +123,16 @@ class IconActivity : AbsFloatingScrollActivity() {
         }
     }
 
+    private fun updatePictureSide() {
+        val pictureSide = resources.configuration.pictureSideDp.dpToPx(resources)
+        binding.icon.updateLayoutParams {
+            width = pictureSide
+            height = pictureSide
+        }
+    }
+
     private fun initViews() {
+        updatePictureSide()
         binding.icon.setOnLongClickListener { copyIcon() }
         binding.sidePanel?.isNestedScrollingEnabled = false
         binding.maskedCheckbox.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
@@ -155,7 +174,10 @@ class IconActivity : AbsFloatingScrollActivity() {
             binding.root.setTitle(state.appName)
             binding.icon.contentDescription = getString(R.string.app_icon_of, state.appName)
         }
-        state.icon?.let { binding.icon.setImageBitmap(it) }
+        state.preview?.let {
+            binding.icon.setImageBitmap(it)
+            binding.sizeInfo.text = sizeInfo(state.style.size, state.blurryAbove)
+        }
         val style = state.style
         binding.maskedCheckbox.isChecked = style.maskEnabled && state.kind.canMask
         binding.maskedCheckbox.isEnabled = state.kind.canMask
@@ -172,9 +194,21 @@ class IconActivity : AbsFloatingScrollActivity() {
         val colorButtonsEnabled = state.kind.canTint && style.colorEnabled
         binding.colorButtonBackground.bindColorSwatch(style.backgroundColor, colorButtonsEnabled)
         binding.colorButtonForeground.bindColorSwatch(style.foregroundColor, colorButtonsEnabled)
-        if (!suggestViewSet && state.icon != null) {
+        if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true
+        }
+    }
+
+    private fun sizeInfo(
+        size: Int,
+        blurryAbove: Int?,
+    ): CharSequence {
+        val text =
+            if (blurryAbove == null) getString(R.string.size_sharp, size) else getString(R.string.size_blurry_above, size, blurryAbove)
+        return SpannableString(text).apply {
+            val span = TextAppearanceSpan(this@IconActivity, R.style.TextAppearance_IconSize)
+            setSpan(span, 0, text.substringBefore(" · ").length, SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
@@ -226,7 +260,7 @@ class IconActivity : AbsFloatingScrollActivity() {
     }
 
     private fun copyIcon(): Boolean {
-        if (viewModel.state.value.icon == null) return false
+        if (viewModel.state.value.preview == null) return false
         singleLaunch { viewModel.onCopy() }
         return true
     }
