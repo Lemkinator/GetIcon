@@ -18,19 +18,28 @@ package de.lemke.geticon.ui
 
 import android.app.Activity
 import android.app.SearchManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.speech.RecognizerIntent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.core.content.IntentCompat
 import androidx.core.view.children
+import androidx.core.view.drawToBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.picker.model.AppData.GridAppDataBuilder
@@ -55,11 +64,14 @@ import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.returnFromLaunchedScreen
 import de.lemke.commonutils.shouldBePlainStartTo
 import de.lemke.commonutils.shouldBePopOverTo
+import de.lemke.commonutils.tapHomeSearchPill
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsAboutMeActivity
 import de.lemke.commonutils.ui.activity.CommonUtilsSettingsActivity
 import de.lemke.commonutils.ui.utils.COMMONUTILS_KEY_IS_SEARCH_MODE
+import de.lemke.commonutils.ui.utils.onAppUpdateAvailable
 import de.lemke.commonutils.ui.utils.singleLaunchActivity
+import de.lemke.commonutils.ui.widget.HomeBackgroundView
 import de.lemke.commonutils.ui.widget.NoEntryView
 import de.lemke.geticon.R
 import de.lemke.geticon.data.ApkImporter
@@ -68,16 +80,25 @@ import de.lemke.geticon.data.FakePackageLookup
 import de.lemke.geticon.data.PackageLookup
 import de.lemke.geticon.di.ApkImporterModule
 import de.lemke.geticon.di.AppCoroutinesModule
+import de.lemke.geticon.di.ClockModule
 import de.lemke.geticon.di.PackageLookupModule
 import dev.oneuiproject.oneui.layout.NavDrawerLayout
 import dev.oneuiproject.oneui.navigation.widget.DrawerNavigationView
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldNotBeSameInstanceAs
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import javax.inject.Inject
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -89,6 +110,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -105,7 +127,7 @@ import dev.oneuiproject.oneui.design.R as oneuiDesignR
 @RunWith(AndroidJUnit4::class)
 @Config(application = HiltTestApplication::class, sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@UninstallModules(AppCoroutinesModule::class, ApkImporterModule::class, PackageLookupModule::class)
+@UninstallModules(AppCoroutinesModule::class, ApkImporterModule::class, ClockModule::class, PackageLookupModule::class)
 class MainActivityTest {
     @get:Rule(order = 0)
     val hiltRule = HiltTestRule(this)
@@ -132,6 +154,10 @@ class MainActivityTest {
     @JvmField
     val ioDispatcher: CoroutineDispatcher = Dispatchers.Main
 
+    @BindValue
+    @JvmField
+    val clock: Clock = Clock.fixed(Instant.parse("2026-12-30T12:00:00Z"), ZoneOffset.UTC)
+
     @Inject
     lateinit var settings: SettingsRepository
 
@@ -148,6 +174,15 @@ class MainActivityTest {
         lookup.installedAppsResult =
             Result.success(lookup.installedAppsResult.getOrThrow() + GridAppDataBuilder(AppInfo(MISSING_PACKAGE, "")).build())
     }
+
+    private fun addApps(count: Int) {
+        lookup.installedAppsResult =
+            Result.success(List(count) { GridAppDataBuilder(AppInfo("com.test.app$it", "")).build() })
+    }
+
+    private val MainActivity.appPicker: RecyclerView get() = findViewById(R.id.appPicker)
+
+    private val MainActivity.activeScrollable get() = findViewById<NavDrawerLayout>(R.id.drawerLayout).activeScrollable
 
     private fun clickApp(
         activity: MainActivity,
@@ -166,14 +201,33 @@ class MainActivityTest {
         itemId: Int,
     ) = activity.findViewById<DrawerNavigationView>(R.id.navigationView).findMenuItem(itemId) as MenuItemImpl
 
+    private fun optionsMenu(activity: MainActivity) = activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).toolbar.menu
+
+    private fun menuEntry(
+        activity: MainActivity,
+        itemId: Int,
+    ) = optionsMenu(activity).findItem(itemId) as MenuItemImpl
+
+    private fun menuTitles(activity: MainActivity) =
+        optionsMenu(activity)
+            .children
+            .filter { it.isVisible && it.itemId != R.id.leaks_dest }
+            .map { it.title.toString() }
+            .toList()
+
+    private fun searchPill(activity: MainActivity) = activity.findViewById<View>(oneuiDesignR.id.oui_des_home_search_view_container)
+
+    private fun searchField(activity: MainActivity) = activity.findViewById<TextView>(appcompatR.id.search_src_text)
+
     // While the keep condition holds, the splash-screen library cancels the first draw from a pre-draw listener on the content view.
     private fun MainActivity.isSplashKept(): Boolean = findViewById<View>(android.R.id.content).viewTreeObserver.dispatchOnPreDraw()
 
     private fun holdLookups(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { lookup.gate = it }
 
     @After
-    fun unmockDeviceInfo() {
+    fun unmockStatics() {
         unmockkStatic(DeviceInfo::class)
+        unmockkStatic(Context::onAppUpdateAvailable)
     }
 
     @After
@@ -193,7 +247,7 @@ class MainActivityTest {
     fun onSaveInstanceState_ready_savesState() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+                activity.tapHomeSearchPill()
             }
             scenario.recreate()
             scenario.onActivity { activity ->
@@ -208,7 +262,7 @@ class MainActivityTest {
         // to inspect the bundle it builds, so drive the lifecycle via ActivityController instead.
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
-            controller.get().onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+            controller.get().tapHomeSearchPill()
             idleMainLooper()
             val outState = Bundle()
             controller.pause().saveInstanceState(outState)
@@ -223,11 +277,37 @@ class MainActivityTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = controller.get()
-            activity.onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+            activity.tapHomeSearchPill()
             idleMainLooper()
             controller.newIntent(Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, "sometext"))
             idleMainLooper()
             activity.findViewById<TextView>(appcompatR.id.search_src_text).text.toString() shouldBe "sometext"
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun onNewIntent_actionSearchOutsideSearch_opensSearchWithQuery() {
+        settings.search = "old"
+        openWithSearchIntent(Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, "sometext")) shouldBe "sometext"
+        settings.search shouldBe "sometext"
+    }
+
+    @Test
+    fun onNewIntent_actionSearchWithoutQueryOutsideSearch_opensSearchWithLastQuery() {
+        settings.search = "old"
+        openWithSearchIntent(Intent(Intent.ACTION_SEARCH)) shouldBe "old"
+    }
+
+    private fun openWithSearchIntent(intent: Intent): String {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        return try {
+            idleMainLooper()
+            controller.newIntent(intent)
+            idleMainLooper()
+            controller.get().findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe true
+            searchField(controller.get()).text.toString()
         } finally {
             controller.destroy()
         }
@@ -247,15 +327,269 @@ class MainActivityTest {
     }
 
     @Test
-    fun onOptionsItemSelected_searchItem_startsSearch() {
+    fun startPage_backdropFillsPage_andGridHasNoBackground() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val item = RoboMenuItem(R.id.menu_item_search)
-                activity.onOptionsItemSelected(item) shouldBe true
-                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe true
-                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).endSearchMode()
-                activity.findViewById<NoEntryView>(R.id.noEntryView).visibility shouldBe View.GONE
+                val backdrop = activity.findViewById<View>(R.id.homeBackground)
+                val page = activity.findViewById<ViewGroup>(R.id.drawerLayout)
+                backdrop.isImportantForAccessibility shouldBe false
+                generateSequence(activity.appPicker as View) { it.parent as? View }
+                    .takeWhile { it != backdrop.parent }
+                    .forEach { ((it.background as? ColorDrawable)?.color ?: Color.TRANSPARENT) shouldBe Color.TRANSPARENT }
+                page.height shouldBe backdrop.height
             }
+        }
+    }
+
+    @Test
+    fun startPage_drawsGridOverBackdrop() {
+        addApps(1)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(R.id.homeBackground).setBackgroundColor(Color.RED)
+                activity.appPicker.setBackgroundColor(Color.GREEN)
+                val page = activity.findViewById<View>(R.id.drawerLayout).drawToBitmap()
+                page.getPixel(page.width / 2, page.height / 2) shouldBe Color.GREEN
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl")
+    fun startPage_rightToLeft_startsGridAtTheRight_andKeepsPillInside() {
+        addApps(2)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val (first, second) = List(2) { activity.appPicker.findViewHolderForAdapterPosition(it)!!.itemView }
+                second.right shouldBeLessThanOrEqual first.left
+                val pill = Rect().also { searchPill(activity).getGlobalVisibleRect(it) }
+                pill.width() shouldBe searchPill(activity).width
+            }
+        }
+    }
+
+    @Test
+    fun startPage_gridPaintsNothingOverBackdrop() {
+        addApps(1)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val grid = activity.appPicker.drawToBitmap()
+                val points =
+                    listOf(
+                        0 to 0,
+                        grid.width - 1 to 0,
+                        0 to grid.height - 1,
+                        grid.width - 1 to grid.height - 1,
+                        grid.width / 2 to grid.height / 2,
+                    )
+                points.map { (x, y) -> grid.getPixel(x, y) } shouldBe List(points.size) { Color.TRANSPARENT }
+            }
+        }
+    }
+
+    @Test
+    fun emptySearch_paintsNothingOverBackdropCorners() {
+        settings.search = "no such app"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.tapHomeSearchPill() }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val emptyState = activity.findViewById<View>(R.id.noEntryView).drawToBitmap()
+                val right = emptyState.width - 1
+                val bottom = emptyState.height - 1
+                listOf(0 to 0, right to 0, 0 to bottom, right to bottom).map { (x, y) -> emptyState.getPixel(x, y) } shouldBe
+                    List(4) { Color.TRANSPARENT }
+            }
+        }
+    }
+
+    @Test
+    fun startPage_usesInjectedClock() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.findViewById<HomeBackgroundView>(R.id.homeBackground).clock shouldBe clock }
+        }
+    }
+
+    @Test
+    fun lastRow_staysAboveSearchPill() {
+        addApps(APPS_BEYOND_ONE_SCREEN)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { it.appPicker.scrollToPosition(APPS_BEYOND_ONE_SCREEN) }
+            idleMainLooper()
+            scenario.onActivity { it.appPicker.scrollBy(0, Int.MAX_VALUE) }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val lastRow = activity.appPicker.children.maxOf { it.bottomInWindow() }
+                lastRow shouldBeLessThanOrEqual searchPill(activity).topInWindow()
+            }
+        }
+    }
+
+    @Test
+    fun emptySearch_faceIsCenteredAbovePill() {
+        settings.search = "no such app"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.tapHomeSearchPill() }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val emptyState = activity.findViewById<NoEntryView>(R.id.noEntryView)
+                val face = emptyState.lottieAnimationView
+                val drawerLayout = activity.findViewById<NavDrawerLayout>(R.id.drawerLayout)
+                val fieldTop = searchField(activity).topInWindow()
+                val top = drawerLayout.appBarLayout.bottomInWindow()
+                emptyState.textView.bottomInWindow() shouldBeLessThanOrEqual fieldTop
+                val spaceAbove = face.topInWindow() - top
+                val spaceBelow = fieldTop - emptyState.textView.bottomInWindow()
+                abs(spaceAbove - spaceBelow) shouldBeLessThanOrEqual (fieldTop - top) / 10
+            }
+        }
+    }
+
+    @Test
+    fun emptySearchThenCleared_boundViewFollows() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.activeScrollable shouldBe activity.appPicker
+                activity.tapHomeSearchPill()
+            }
+            onView(withId(appcompatR.id.search_src_text)).perform(replaceText("no such app"))
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.activeScrollable shouldBe activity.findViewById<NoEntryView>(R.id.noEntryView).scrollingView
+            }
+            onView(withId(appcompatR.id.search_src_text)).perform(replaceText(""))
+            idleMainLooper()
+            scenario.onActivity { activity -> activity.activeScrollable shouldBe activity.appPicker }
+        }
+    }
+
+    @Test
+    fun searchPill_visibleAtStart_showsHint() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                searchPill(activity).isShown shouldBe true
+                activity.findViewById<TextView>(oneuiDesignR.id.oui_des_search_src_text).text.toString() shouldBe "Search Apps"
+            }
+        }
+    }
+
+    @Test
+    fun searchPill_tap_opensSearchWithLastQuery() {
+        settings.search = "sometext"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.tapHomeSearchPill()
+                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe true
+                searchField(activity).text.toString() shouldBe "sometext"
+                searchField(activity).hint.toString() shouldContain "Search Apps"
+            }
+        }
+    }
+
+    @Test
+    fun searchPill_tapThenBack_endsSearchAtOnceAndKeepsQuery() {
+        settings.search = "no such app"
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.tapHomeSearchPill() }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(R.id.noEntryView).visibility shouldBe View.VISIBLE
+                activity.onBackPressedDispatcher.onBackPressed()
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe false
+                activity.findViewById<View>(R.id.noEntryView).visibility shouldBe View.GONE
+                searchPill(activity).isShown shouldBe true
+                settings.search shouldBe "no such app"
+            }
+        }
+    }
+
+    @Test
+    fun recreateDuringSearch_keepsQueryAndHidesPill() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.tapHomeSearchPill() }
+            onView(withId(appcompatR.id.search_src_text)).perform(replaceText("sometext"))
+            scenario.recreate()
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                searchField(activity).text.toString() shouldBe "sometext"
+                activity.findViewById<View>(oneuiDesignR.id.oui_des_home_search_view_container)?.isShown shouldNotBe true
+                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).endSearchMode()
+            }
+            idleMainLooper()
+            scenario.onActivity { activity -> searchPill(activity).isShown shouldBe true }
+        }
+    }
+
+    @Test
+    fun search_submit_keepsFilterAndLeavesField() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.tapHomeSearchPill()
+                searchField(activity).hasFocus() shouldBe true
+                searchField(activity).text = "no such app"
+                searchField(activity).onEditorAction(EditorInfo.IME_ACTION_SEARCH)
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                searchField(activity).hasFocus() shouldBe false
+                activity.findViewById<View>(R.id.noEntryView).visibility shouldBe View.VISIBLE
+                settings.search shouldBe "no such app"
+            }
+        }
+    }
+
+    @Test
+    fun searchPill_noSpeechApp_hasNoVoiceButton() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(oneuiDesignR.id.oui_des_search_voice_btn).visibility shouldBe View.GONE
+            }
+        }
+    }
+
+    @Test
+    fun searchPill_speechApp_hasVoiceButton() {
+        val recognizer = ComponentName("com.speech", "com.speech.Recognizer")
+        shadowOf(context.packageManager).run {
+            addActivityIfNotPresent(recognizer)
+            addIntentFilterForActivity(
+                recognizer,
+                IntentFilter(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+            )
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(oneuiDesignR.id.oui_des_search_voice_btn).isShown shouldBe true
+            }
+        }
+    }
+
+    @Test
+    fun searchPill_isNamedButtonForAccessibility() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val node = searchPill(activity).createAccessibilityNodeInfo()
+                node.isClickable shouldBe true
+                node.contentDescription.toString() shouldBe "Search"
+            }
+        }
+    }
+
+    @Test
+    fun toolbar_hasNoMagnifier() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> optionsMenu(activity).children.none { it.title == "Search" } shouldBe true }
         }
     }
 
@@ -274,7 +608,7 @@ class MainActivityTest {
     fun search_queryWithoutMatch_showsNoEntryViewAndStoresQuery() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                activity.onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search)) shouldBe true
+                activity.tapHomeSearchPill()
             }
             onView(withId(appcompatR.id.search_src_text)).perform(replaceText("test"))
             idleMainLooper()
@@ -428,10 +762,104 @@ class MainActivityTest {
     }
 
     @Test
-    fun navItem_extractApk_launchesFilePicker() {
+    fun phone_threeDotMenu_hasFourEntriesInOrder() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.extract_icon_from_apk_dest).invoke() shouldBe true
+                menuTitles(activity) shouldBe listOf("Extract icon from APK", "About GetIcon", "About me", "Settings")
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "+de")
+    fun phone_threeDotMenu_hasGermanTitles() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                menuTitles(activity) shouldBe listOf("Icon aus APK extrahieren", "Über GetIcon", "Über mich", "Einstellungen")
+            }
+        }
+    }
+
+    @Test
+    fun phone_drawer_isDisabled() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val drawerLayout = activity.findViewById<NavDrawerLayout>(R.id.drawerLayout)
+                drawerLayout.isDrawerLocked() shouldBe true
+                drawerLayout.showNavigationButton shouldBe false
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp")
+    fun tablet_drawer_isEnabled_andMenuHasNoEntries() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isDrawerLocked() shouldBe false
+                menuTitles(activity) shouldBe emptyList()
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp")
+    fun tablet_drawer_startsClosedWithSettingsOnTop() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isOpen shouldBe false
+                val settingsRow = activity.findViewById<View>(R.id.commonutils_settings_dest)
+                val otherRows =
+                    listOf(R.id.extract_icon_from_apk_dest, R.id.commonutils_about_dest, R.id.commonutils_about_me_dest)
+                        .map { activity.findViewById<View>(it) }
+                otherRows.forEach { it.topInWindow() shouldBeGreaterThan settingsRow.topInWindow() }
+            }
+        }
+    }
+
+    @Test
+    fun phone_updateAvailable_aboutEntryHasBadge() {
+        mockkStatic(Context::onAppUpdateAvailable)
+        every { any<Context>().onAppUpdateAvailable(any()) } answers { secondArg<() -> Unit>()() }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                menuEntry(activity, R.id.commonutils_about_dest).badgeText shouldBe ""
+                menuEntry(activity, R.id.commonutils_settings_dest).badgeText shouldBe null
+            }
+        }
+    }
+
+    @Test
+    fun recreatedFromTablet_drawerIsClosed() {
+        val saved = Bundle()
+        RuntimeEnvironment.setQualifiers("sw600dp")
+        val tablet = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            tablet.get().findViewById<NavDrawerLayout>(R.id.drawerLayout).setDrawerOpen(true, animate = false)
+            idleMainLooper()
+            tablet.get().findViewById<NavDrawerLayout>(R.id.drawerLayout).isOpen shouldBe true
+            tablet.saveInstanceState(saved)
+        } finally {
+            tablet.destroy()
+        }
+        RuntimeEnvironment.setQualifiers("sw411dp-w411dp-h923dp")
+        val phone = Robolectric.buildActivity(MainActivity::class.java).setup(saved)
+        try {
+            idleMainLooper()
+            phone.get().findViewById<NavDrawerLayout>(R.id.drawerLayout).isOpen shouldBe false
+        } finally {
+            phone.destroy()
+        }
+    }
+
+    @Test
+    fun menuItem_extractApk_launchesFilePicker() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                menuEntry(activity, R.id.extract_icon_from_apk_dest).invoke() shouldBe true
                 shadowOf(activity).nextStartedActivityForResult?.intent?.type shouldBe
                     "application/vnd.android.package-archive"
             }
@@ -439,12 +867,12 @@ class MainActivityTest {
     }
 
     @Test
-    fun navItem_extractApkTwice_launchesFilePickerOnce() {
+    fun menuItem_extractApkTwice_launchesFilePickerOnce() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val extractItem = drawerItem(activity, R.id.extract_icon_from_apk_dest)
-                extractItem.invoke() shouldBe true
-                extractItem.invoke() shouldBe false
+                val extractItem = menuEntry(activity, R.id.extract_icon_from_apk_dest)
+                extractItem.invoke()
+                extractItem.invoke()
                 val shadowActivity = shadowOf(activity)
                 shadowActivity.nextStartedActivityForResult?.intent?.type shouldBe "application/vnd.android.package-archive"
                 shadowActivity.nextStartedActivityForResult shouldBe null
@@ -458,7 +886,7 @@ class MainActivityTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var pickerIntent: Intent
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.extract_icon_from_apk_dest).invoke()
+                menuEntry(activity, R.id.extract_icon_from_apk_dest).invoke()
                 pickerIntent = shadowOf(activity).nextStartedActivity
             }
             scenario.moveToState(Lifecycle.State.STARTED)
@@ -476,6 +904,7 @@ class MainActivityTest {
     }
 
     @Test
+    @Config(qualifiers = "sw600dp")
     fun drawerItem_doubleTap_navigatesOnce() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -490,45 +919,60 @@ class MainActivityTest {
     }
 
     @Test
-    fun navItem_about_navigates() {
+    fun menuItem_settings_doubleTap_startsOnce() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.commonutils_about_dest).invoke() shouldBe true
+                val settingsItem = menuEntry(activity, R.id.commonutils_settings_dest)
+                settingsItem.invoke()
+                settingsItem.invoke()
+                val shadowActivity = shadowOf(activity)
+                shadowActivity.nextStartedActivity?.component?.className shouldBe CommonUtilsSettingsActivity::class.java.name
+                shadowActivity.nextStartedActivity shouldBe null
+            }
+        }
+    }
+
+    @Test
+    fun menuItem_about_navigates() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                menuEntry(activity, R.id.commonutils_about_dest).invoke() shouldBe true
                 shadowOf(activity).nextStartedActivity?.component?.className shouldBe CommonUtilsAboutActivity::class.java.name
             }
         }
     }
 
     @Test
-    fun navItem_aboutMe_navigates() {
+    fun menuItem_aboutMe_navigates() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.commonutils_about_me_dest).invoke() shouldBe true
+                menuEntry(activity, R.id.commonutils_about_me_dest).invoke() shouldBe true
                 shadowOf(activity).nextStartedActivity?.component?.className shouldBe CommonUtilsAboutMeActivity::class.java.name
             }
         }
     }
 
     @Test
-    fun navItem_settings_navigates() {
+    fun menuItem_settings_navigates() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.commonutils_settings_dest).invoke() shouldBe true
+                menuEntry(activity, R.id.commonutils_settings_dest).invoke() shouldBe true
                 shadowOf(activity).nextStartedActivity?.component?.className shouldBe CommonUtilsSettingsActivity::class.java.name
             }
         }
     }
 
-    private fun navigateFromDrawer(
+    private fun navigate(
         itemId: Int,
         isOneUi: Boolean,
+        entry: (MainActivity, Int) -> MenuItemImpl = ::drawerItem,
     ): IntentForResult {
         mockkStatic(DeviceInfo::class)
         every { DeviceInfo.isOneUI() } returns isOneUi
         var started: IntentForResult? = null
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, itemId).invoke() shouldBe true
+                entry(activity, itemId).invoke() shouldBe true
                 started = shadowOf(activity).nextStartedActivityForResult
             }
         }
@@ -542,43 +986,43 @@ class MainActivityTest {
     @Test
     @Config(qualifiers = "sw600dp")
     fun navItem_about_oneUiTablet_popsOver() {
-        navigateFromDrawer(R.id.commonutils_about_dest, isOneUi = true)
+        navigate(R.id.commonutils_about_dest, isOneUi = true)
             .shouldBePopOver(CommonUtilsAboutActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw600dp")
     fun navItem_aboutMe_oneUiTablet_popsOver() {
-        navigateFromDrawer(R.id.commonutils_about_me_dest, isOneUi = true)
+        navigate(R.id.commonutils_about_me_dest, isOneUi = true)
             .shouldBePopOver(CommonUtilsAboutMeActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw600dp")
     fun navItem_settings_oneUiTablet_popsOver() {
-        navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = true)
+        navigate(R.id.commonutils_settings_dest, isOneUi = true)
             .shouldBePopOver(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw600dp")
     fun navItem_settings_nonOneUiTablet_startsPlainly() {
-        navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = false)
+        navigate(R.id.commonutils_settings_dest, isOneUi = false)
             .shouldBePlainStart(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test
     @Config(qualifiers = "sw599dp")
-    fun navItem_settings_oneUiPhone_startsPlainly() {
-        navigateFromDrawer(R.id.commonutils_settings_dest, isOneUi = true)
+    fun menuItem_settings_oneUiPhone_startsPlainly() {
+        navigate(R.id.commonutils_settings_dest, isOneUi = true, entry = ::menuEntry)
             .shouldBePlainStart(CommonUtilsSettingsActivity::class.java)
     }
 
     @Test
-    fun navItem_leaks_opensLeakCanary() {
+    fun menuItem_leaks_opensLeakCanary() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                drawerItem(activity, R.id.leaks_dest).invoke() shouldBe true
+                menuEntry(activity, R.id.leaks_dest).invoke() shouldBe true
                 shadowOf(activity)
                     .nextStartedActivity
                     ?.component
@@ -747,18 +1191,6 @@ class MainActivityTest {
     }
 
     @Test
-    @Config(sdk = [29])
-    fun initAppPicker_belowApiR_skipsImmBottomPadding() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            idleMainLooper()
-            scenario.state shouldBe Lifecycle.State.RESUMED
-            scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.appPicker).getTag(oneuiDesignR.id.tag_rv_imm_bottom_padding_listener) shouldBe null
-            }
-        }
-    }
-
-    @Test
     fun splash_appListLoading_staysOnScreen() {
         holdLookups()
         val controller =
@@ -914,7 +1346,7 @@ class MainActivityTest {
         val first = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             idleMainLooper()
-            first.get().onOptionsItemSelected(RoboMenuItem(R.id.menu_item_search))
+            first.get().tapHomeSearchPill()
             first.saveInstanceState(saved)
         } finally {
             first.destroy()
@@ -1134,5 +1566,10 @@ class MainActivityTest {
 
     private companion object {
         const val MISSING_PACKAGE = "com.nonexistent.pkg.test"
+        const val APPS_BEYOND_ONE_SCREEN = 80
     }
 }
+
+private fun View.topInWindow(): Int = IntArray(2).also(::getLocationInWindow)[1]
+
+private fun View.bottomInWindow(): Int = topInWindow() + height

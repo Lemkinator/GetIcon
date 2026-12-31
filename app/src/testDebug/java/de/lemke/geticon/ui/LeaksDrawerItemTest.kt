@@ -28,6 +28,7 @@ import de.lemke.commonutils.data.SettingsRepository
 import de.lemke.commonutils.di.IoDispatcher
 import de.lemke.geticon.R
 import de.lemke.geticon.di.AppCoroutinesModule
+import dev.oneuiproject.oneui.layout.NavDrawerLayout
 import dev.oneuiproject.oneui.navigation.widget.DrawerNavigationView
 import io.kotest.matchers.shouldBe
 import javax.inject.Inject
@@ -64,6 +65,18 @@ class LeaksDrawerItemTest {
     }
 
     @Test
+    fun menuShowsLeaksItemInDebugBuildOnPhone() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val menu = activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).toolbar.menu
+                menu.findItem(R.id.leaks_dest).title shouldBe "Memory leaks"
+                menu.findItem(R.id.leaks_dest).isVisible shouldBe true
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp")
     fun drawerShowsLeaksItemInDebugBuild() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->

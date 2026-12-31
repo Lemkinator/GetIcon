@@ -20,6 +20,12 @@
     tools:ignore="AppCompatResource,AlwaysShowAction">
 
     <item
+        android:id="@+id/commonutils_settings_dest"
+        android:icon="@drawable/ic_oui_settings_outline"
+        android:title="@string/commonutils_settings"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/extract_icon_from_apk_dest"
         android:icon="@drawable/ic_oui_apk"
         android:title="@string/extract_icon_from_apk"
@@ -40,12 +46,6 @@
             app:showAsAction="always" />
 
     </group>
-
-    <item
-        android:id="@+id/commonutils_settings_dest"
-        android:icon="@drawable/ic_oui_settings_outline"
-        android:title="@string/commonutils_settings"
-        app:showAsAction="always" />
 
     <item
         android:id="@+id/leaks_dest"

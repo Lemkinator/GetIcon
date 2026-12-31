@@ -26,6 +26,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import de.lemke.commonutils.HiltTestRule
+import de.lemke.commonutils.startColorOnPrimaryCheck
 import de.lemke.geticon.data.UserSettings
 import javax.inject.Inject
 import org.junit.Before
@@ -49,6 +50,7 @@ class IconActivityScreenshotTest {
     @Before
     fun resetSettings() {
         hiltRule.inject()
+        ApplicationProvider.getApplicationContext<HiltTestApplication>().startColorOnPrimaryCheck()
     }
 
     private fun captureIconScreenshot(fileName: String) {
@@ -108,5 +110,17 @@ class IconActivityScreenshotTest {
     fun iconActivity_sizeSmall_dark() {
         userSettings.iconSize = UserSettings.MIN_ICON_SIZE
         captureIconScreenshot("src/test/screenshots/icon_size_small_dark.png")
+    }
+
+    @Test
+    @Config(qualifiers = "+w891dp-h411dp-land")
+    fun iconActivity_landscape() {
+        captureIconScreenshot("src/test/screenshots/icon_landscape.png")
+    }
+
+    @Test
+    @Config(qualifiers = "+w891dp-h411dp-land-night")
+    fun iconActivity_landscape_dark() {
+        captureIconScreenshot("src/test/screenshots/icon_landscape_dark.png")
     }
 }

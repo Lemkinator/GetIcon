@@ -29,28 +29,46 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.drawable.BitmapDrawable
+import android.view.ViewGroup
+import android.widget.EditText
 import androidx.annotation.DrawableRes
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import dagger.hilt.android.testing.UninstallModules
 import de.lemke.commonutils.HiltTestRule
+import de.lemke.commonutils.SynchronousLottieRule
 import de.lemke.commonutils.bypassOobe
 import de.lemke.commonutils.data.SettingsRepository
+import de.lemke.commonutils.idleMainLooper
+import de.lemke.commonutils.pinLottieAnimations
+import de.lemke.commonutils.startColorOnPrimaryCheck
+import de.lemke.commonutils.tapHomeSearchPill
+import de.lemke.geticon.R
+import de.lemke.geticon.di.ClockModule
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import javax.inject.Inject
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.appcompat.R as appcompatR
 import dev.oneuiproject.oneui.R as ouiR
 
 // sdk = [36]: Robolectric's SDK 37 shadows lack InputManager.getInstance().
@@ -58,9 +76,21 @@ import dev.oneuiproject.oneui.R as ouiR
 @RunWith(AndroidJUnit4::class)
 @Config(application = HiltTestApplication::class, sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@UninstallModules(ClockModule::class)
 class MainActivityScreenshotTest {
     @get:Rule(order = 0)
     val hiltRule = HiltTestRule(this)
+
+    @get:Rule(order = 1)
+    val synchronousLottie = SynchronousLottieRule()
+
+    @BindValue
+    @JvmField
+    val clock: Clock =
+        Clock.fixed(
+            Instant.parse(if ("night" in RuntimeEnvironment.getQualifiers().split("-")) "2026-12-30T22:00:00Z" else "2026-12-30T12:00:00Z"),
+            ZoneOffset.UTC,
+        )
 
     @Inject
     lateinit var settings: SettingsRepository
@@ -68,23 +98,60 @@ class MainActivityScreenshotTest {
     @Before
     fun setup() {
         hiltRule.inject()
+        ApplicationProvider.getApplicationContext<HiltTestApplication>().startColorOnPrimaryCheck()
         settings.bypassOobe()
         installFakeApps()
     }
 
     @Test
-    fun mainActivity_default() {
-        ActivityScenario.launch(MainActivity::class.java).use {
-            onView(isRoot()).captureRoboImage("src/test/screenshots/main_default.png")
-        }
-    }
+    fun mainActivity_default() = capture("main_default")
 
     @Test
     @Config(qualifiers = "+night")
-    fun mainActivity_default_dark() {
-        ActivityScenario.launch(MainActivity::class.java).use {
-            onView(isRoot()).captureRoboImage("src/test/screenshots/main_default_dark.png")
+    fun mainActivity_default_dark() = capture("main_default_dark")
+
+    @Test
+    @Config(qualifiers = "+sw600dp-w960dp-h600dp-land")
+    fun mainActivity_tablet() = capture("main_tablet")
+
+    @Test
+    @Config(qualifiers = "+sw600dp-w960dp-h600dp-land-night")
+    fun mainActivity_tablet_dark() = capture("main_tablet_dark")
+
+    @Test
+    fun mainActivity_search() = capture("main_search") { search("cl") }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun mainActivity_search_dark() = capture("main_search_dark") { search("cl") }
+
+    @Test
+    fun mainActivity_searchEmpty() = capture("main_search_empty") { search("no such app") }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun mainActivity_searchEmpty_dark() = capture("main_search_empty_dark") { search("no such app") }
+
+    private fun capture(
+        name: String,
+        prepare: ActivityScenario<MainActivity>.() -> Unit = {},
+    ) {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            idleMainLooper()
+            scenario.prepare()
+            onView(isRoot()).captureRoboImage("src/test/screenshots/$name.png")
         }
+    }
+
+    private fun ActivityScenario<MainActivity>.search(query: String) {
+        onActivity { it.tapHomeSearchPill() }
+        onView(withId(appcompatR.id.search_src_text)).perform(replaceText(query))
+        idleMainLooper()
+        onActivity { activity ->
+            activity.findViewById<EditText>(appcompatR.id.search_src_text).isCursorVisible = false
+            activity.findViewById<ViewGroup>(R.id.noEntryView).pinLottieAnimations()
+        }
+        idleMainLooper()
     }
 
     private data class FakeApp(val label: String, val packageName: String, val bgColor: Int, val iconRes: Int)

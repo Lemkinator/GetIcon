@@ -27,7 +27,7 @@ import de.lemke.geticon.domain.model.RenderedIcon
  * records each call.
  */
 internal class FakeIconRenderer(
-    private val bitmap: Bitmap,
+    var bitmap: Bitmap,
 ) : IconRenderer {
     var kind: IconKind = IconKind.ADAPTIVE
     var label: String = "Example App"

@@ -20,13 +20,12 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import android.view.ViewGroup.MarginLayoutParams
 import android.widget.CompoundButton
 import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.updateLayoutParams
+import androidx.core.widget.SeslScrollable
 import androidx.lifecycle.Lifecycle.State.RESUMED
-import com.google.android.material.appbar.model.ButtonModel
-import com.google.android.material.appbar.model.SuggestAppBarModel
-import com.google.android.material.appbar.model.view.SuggestAppBarView
 import dagger.hilt.android.AndroidEntryPoint
 import de.lemke.commonutils.ui.utils.BitmapExport
 import de.lemke.commonutils.ui.utils.InAppReview
@@ -45,17 +44,17 @@ import de.lemke.geticon.R
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.databinding.ActivityIconBinding
-import dev.oneuiproject.oneui.delegates.AppBarAwareYTranslator
-import dev.oneuiproject.oneui.delegates.ViewYTranslator
+import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
 import dev.oneuiproject.oneui.ktx.hideSoftInput
 import dev.oneuiproject.oneui.ktx.onProgressChanged
+import dev.oneuiproject.oneui.layout.ToolbarLayout
+import dev.oneuiproject.oneui.layout.suggestion.ButtonData
+import dev.oneuiproject.oneui.layout.suggestion.SuggestAppBarData
 import java.util.Locale
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class IconActivity :
-    AppCompatActivity(),
-    ViewYTranslator by AppBarAwareYTranslator() {
+class IconActivity : AbsFloatingScrollActivity() {
     @Inject
     lateinit var inAppReview: InAppReview
 
@@ -77,6 +76,20 @@ class IconActivity :
         collectState(viewModel.export) { renderExportControls(it) }
         collectState(viewModel.export, minActiveState = RESUMED) { if (it is BitmapExport.Result) onExportResult(it) }
         collectState(viewModel.exit, minActiveState = RESUMED) { if (it is IconExit.Reason) onExit(it) }
+    }
+
+    override fun getLayout(): ToolbarLayout = binding.root
+
+    override fun getScrollingView(): SeslScrollable = binding.preview
+
+    override fun autoApplyBottomPadding(): Boolean = true
+
+    override fun onBottomOcclusionChanged(
+        bottomOcclusion: Int,
+        navBarInset: Int,
+        ablCurrentHeight: Int,
+    ) {
+        binding.sidePanel?.updateLayoutParams<MarginLayoutParams> { bottomMargin = bottomOcclusion + ablCurrentHeight }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -101,8 +114,8 @@ class IconActivity :
     }
 
     private fun initViews() {
-        binding.icon.translateYWithAppBar(binding.root.appBarLayout, this)
         binding.icon.setOnLongClickListener { copyIcon() }
+        binding.sidePanel?.isNestedScrollingEnabled = false
         binding.maskedCheckbox.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
             if (!isRendering) viewModel.onMaskChanged(isChecked)
         }
@@ -160,7 +173,7 @@ class IconActivity :
         binding.colorButtonBackground.bindColorSwatch(style.backgroundColor, colorButtonsEnabled)
         binding.colorButtonForeground.bindColorSwatch(style.foregroundColor, colorButtonsEnabled)
         if (!suggestViewSet && state.icon != null) {
-            binding.root.setAppBarSuggestView(createSuggestAppBarModel())
+            binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true
         }
     }
@@ -218,21 +231,11 @@ class IconActivity :
         return true
     }
 
-    private fun createSuggestAppBarModel(): SuggestAppBarModel<SuggestAppBarView> =
-        SuggestAppBarModel
-            .Builder(this)
-            .apply {
-                setTitle(getString(R.string.long_press_icon_to_copy_to_clipboard))
-                setCloseClickListener { _, _ -> binding.root.setAppBarSuggestView(null) }
-                setButtons(
-                    arrayListOf(
-                        ButtonModel(
-                            text = getString(R.string.copy_icon),
-                            clickListener = { _, _ -> copyIcon() },
-                        ),
-                    ),
-                )
-            }.build()
+    private fun copySuggestion() =
+        SuggestAppBarData(
+            title = getString(R.string.long_press_icon_to_copy_to_clipboard),
+            buttons = listOf(ButtonData(getString(R.string.copy_icon)) { _, _ -> copyIcon() }),
+        )
 
     companion object {
         const val KEY_APPLICATION_INFO = "applicationInfo"
