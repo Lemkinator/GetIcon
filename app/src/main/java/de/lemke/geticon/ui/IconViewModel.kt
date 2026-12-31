@@ -161,23 +161,13 @@ class IconViewModel @Inject constructor(
     }
 
     private fun showStoredSettings(appInfo: ApplicationInfo) {
-        val recentForegroundColors = userSettings.recentForegroundColors
-        val recentBackgroundColors = userSettings.recentBackgroundColors
         state.value =
             IconUiState(
                 appName = renderer.label(appInfo),
-                style =
-                    IconStyle(
-                        size = userSettings.iconSize,
-                        shape = userSettings.iconShape.takeIf { it in renderer.shapes } ?: IconShape.PHONE,
-                        colorEnabled = userSettings.colorEnabled,
-                        foregroundColor = recentForegroundColors.first(),
-                        backgroundColor = recentBackgroundColors.first(),
-                        look = savedStateHandle[KEY_LOOK] ?: IconLook.AUTOMATIC,
-                    ),
+                style = userSettings.iconStyle.offeredIn(renderer.shapes).copy(look = savedStateHandle[KEY_LOOK] ?: IconLook.AUTOMATIC),
                 shapes = renderer.shapes,
-                recentForegroundColors = recentForegroundColors,
-                recentBackgroundColors = recentBackgroundColors,
+                recentForegroundColors = userSettings.recentForegroundColors,
+                recentBackgroundColors = userSettings.recentBackgroundColors,
             )
     }
 
