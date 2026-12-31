@@ -21,10 +21,10 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.util.Log
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.drawable.toDrawable
 import androidx.reflect.app.SeslApplicationPackageManagerReflector.semGetApplicationIconForIconTray
 import dagger.hilt.android.qualifiers.ApplicationContext
 import de.lemke.commonutils.di.DefaultDispatcher
@@ -76,7 +76,7 @@ class DefaultIconRenderer @Inject constructor(
         } catch (e: Exception) {
             Log.w("DefaultIconRenderer", "loadIcon failed for ${applicationInfo.packageName}", e)
             val placeholder = AppCompatResources.getDrawable(context, dev.oneuiproject.oneui.R.drawable.ic_oui_file_type_image)
-            LoadedIcon(placeholder ?: ColorDrawable(Color.TRANSPARENT))
+            LoadedIcon(placeholder ?: Color.TRANSPARENT.toDrawable())
         }
 
     private companion object {

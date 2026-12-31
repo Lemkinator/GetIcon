@@ -22,11 +22,11 @@ import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.toDrawable
 import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import kotlin.math.roundToInt
@@ -40,8 +40,8 @@ internal class LayeredArtwork(
     private val side = (VISIBLE_SIDE_DP * density).roundToInt()
     private val layerBounds = layerBoundsAround(side / 2, side * LAYER_DP / VISIBLE_SIDE_DP / 2)
     private val mask = icon.apply { setBounds(0, 0, side, side) }.iconMask
-    private val background = (icon.background ?: ColorDrawable(Color.TRANSPARENT)).placed()
-    private val foreground = (icon.foreground ?: ColorDrawable(Color.TRANSPARENT)).placed()
+    private val background = (icon.background ?: Color.TRANSPARENT.toDrawable()).placed()
+    private val foreground = (icon.foreground ?: Color.TRANSPARENT.toDrawable()).placed()
     private val mark = (themedLayer ?: foreground).placed().withoutTint()
     private val tones = iconTonesOf(background.analysisPixels(), mark.analysisPixels(), hasThemedLayer = themedLayer != null)
     private val pictureSharpUpTo =

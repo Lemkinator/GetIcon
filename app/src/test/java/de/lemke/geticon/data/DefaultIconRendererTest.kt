@@ -42,10 +42,12 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,12 +58,18 @@ import org.robolectric.annotation.GraphicsMode
 @Config(application = App::class, sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DefaultIconRendererTest {
+    private val executor = Executors.newFixedThreadPool(2)
     private lateinit var renderer: DefaultIconRenderer
 
     @Before
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<App>()
-        renderer = DefaultIconRenderer(app, OriginalIconLoader(app), Dispatchers.Default)
+        renderer = DefaultIconRenderer(app, OriginalIconLoader(app), executor.asCoroutineDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        executor.shutdown()
     }
 
     @Test

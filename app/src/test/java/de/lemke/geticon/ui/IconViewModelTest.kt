@@ -37,7 +37,6 @@ import de.lemke.geticon.data.FakeIconRenderer
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
-import de.lemke.geticon.domain.GenerateIconUseCase
 import de.lemke.geticon.domain.model.IconKind
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
@@ -103,7 +102,7 @@ class IconViewModelTest : ShouldSpec(
             appInfo: ApplicationInfo? = null,
             settings: UserSettings = userSettings,
             handle: SavedStateHandle = handleOf(appInfo),
-        ) = IconViewModel(handle, settings, GenerateIconUseCase(), renderer, exporter, apkImporter)
+        ) = IconViewModel(handle, settings, renderer, exporter, apkImporter)
 
         context("null applicationInfo") {
             should("exit with AppNotFound immediately") {

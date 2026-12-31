@@ -32,7 +32,6 @@ import de.lemke.geticon.data.FakeApkImporter
 import de.lemke.geticon.data.FakeAppIcon
 import de.lemke.geticon.data.FakeIconRenderer
 import de.lemke.geticon.data.UserSettings
-import de.lemke.geticon.domain.GenerateIconUseCase
 import io.kotest.matchers.shouldBe
 import org.junit.After
 import org.junit.Test
@@ -60,7 +59,6 @@ class IconViewModelSaveTest {
             IconViewModel(
                 SavedStateHandle(mapOf(IconActivity.KEY_APPLICATION_INFO to appInfo)),
                 settings,
-                GenerateIconUseCase(),
                 renderer,
                 exporter,
                 apkImporter,

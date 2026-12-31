@@ -88,7 +88,6 @@ sealed interface IconExit {
 class IconViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val userSettings: UserSettings,
-    private val generateIcon: GenerateIconUseCase,
     private val renderer: IconRenderer,
     exporter: BitmapExporter,
     private val apkImporter: ApkImporter,
@@ -237,7 +236,7 @@ class IconViewModel @Inject constructor(
     private suspend fun generate(): GeneratedIcon? {
         val icon = loadedIcon.await()
         if (applicationInfo == null || icon == null) return null
-        return runCatchingContained { generateIcon(applicationInfo, icon, state.value.style) }.getOrNull()
+        return runCatchingContained { GenerateIconUseCase(applicationInfo, icon, state.value.style) }.getOrNull()
     }
 
     private fun updateStyle(transform: IconStyle.() -> IconStyle) {

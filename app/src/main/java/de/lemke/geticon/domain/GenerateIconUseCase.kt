@@ -20,14 +20,13 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import de.lemke.geticon.data.AppIcon
 import de.lemke.geticon.domain.model.IconStyle
-import javax.inject.Inject
 
 data class GeneratedIcon(
     val bitmap: Bitmap,
     val fileName: String,
 )
 
-class GenerateIconUseCase @Inject constructor() {
+object GenerateIconUseCase {
     /** Renders [icon] of [applicationInfo] in [style], with the name of the file it exports to. */
     suspend operator fun invoke(
         applicationInfo: ApplicationInfo,

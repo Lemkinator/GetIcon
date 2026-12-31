@@ -31,7 +31,7 @@ class GenerateIconUseCaseTest : ShouldSpec(
         val bitmap = mockk<Bitmap>()
         val app = ApplicationInfo().apply { packageName = "com.example.app" }
         val style = IconStyle(size = 256, maskEnabled = true, colorEnabled = false, foregroundColor = -1, backgroundColor = -16547330)
-        val generateIcon = GenerateIconUseCase()
+        val generateIcon = GenerateIconUseCase
 
         should("return the rendered icon with its export file name") {
             val icon = FakeAppIcon(bitmap, preview = mockk())

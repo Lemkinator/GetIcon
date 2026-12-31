@@ -80,6 +80,10 @@ class IconTonesTest : ShouldSpec(
                 brightness(layer(RED), layer(WHITE, Box(70, 70, 74, 74), layer(RED))) shouldBeOpacity listOf(0f, 0f, 1f, 0f)
             }
 
+            should("keep a small mark in a foreground that fills the icon") {
+                brightness(layer(RED), layer(WHITE, Box(61, 61, 83, 83), layer(RED))) shouldBeOpacity listOf(0f, 0f, 1f, 0f)
+            }
+
             should("keep a mark that covers most of the icon") {
                 brightness(layer(CLEAR), layer(WHITE, Box(16, 16, 128, 128), layer(RED))) shouldBeOpacity listOf(0f, 1f, 1f, 0f)
             }
