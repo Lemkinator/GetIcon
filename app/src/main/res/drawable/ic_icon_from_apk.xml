@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Copyright 2022-2026 Leonard Lemke
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        https://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M13.5,3.75L7.5,3.75A2.5,2.5 0 0 0 5,6.25L5,17.75A2.5,2.5 0 0 0 7.5,20.25L16.5,20.25A2.5,2.5 0 0 0 19,17.75L19,9.25ZM13.5,3.75L13.5,7.25A2,2 0 0 0 15.5,9.25L19,9.25"
+        android:strokeWidth="1.5"
+        android:strokeColor="@color/oui_primary_icon_color"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@color/oui_primary_icon_color"
+        android:pathData="M10.95,11.25L13.05,11.25A2.2,2.2 0 0 1 15.25,13.45L15.25,15.55A2.2,2.2 0 0 1 13.05,17.75L10.95,17.75A2.2,2.2 0 0 1 8.75,15.55L8.75,13.45A2.2,2.2 0 0 1 10.95,11.25Z" />
+</vector>
