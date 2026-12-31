@@ -115,7 +115,7 @@ class IconPageScreenshotTest {
 }
 
 /** Loads an icon with two sources and two looks for every app. */
-private class DrawnIconRenderer : IconRenderer {
+internal class DrawnIconRenderer : IconRenderer {
     override val shapes: List<IconShape> = IconShape.entries
 
     override fun label(applicationInfo: ApplicationInfo): String = "Example App"

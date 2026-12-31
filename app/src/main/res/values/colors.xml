@@ -22,4 +22,6 @@
     <color name="size_dot">#77747D</color>
     <color name="size_dot_filled">#CCFFFFFF</color>
     <color name="color_circle_ring">#999999</color>
+    <color name="style_dot">#C4C1C9</color>
+    <color name="style_dot_selected">#5C5962</color>
 </resources>
