@@ -15,5 +15,6 @@
     limitations under the License.
 -->
 <resources>
+    <dimen name="icon_panel_max_width">560dp</dimen>
     <dimen name="index_tip_top_margin">40dp</dimen>
 </resources>

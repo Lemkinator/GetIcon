@@ -24,8 +24,8 @@ import android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
 import android.text.style.TextAppearanceSpan
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
-import android.widget.CompoundButton
 import androidx.activity.viewModels
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.SeslScrollable
@@ -34,10 +34,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import de.lemke.commonutils.ui.utils.BitmapExport
 import de.lemke.commonutils.ui.utils.InAppReview
 import de.lemke.commonutils.ui.utils.SingleLaunchResultLauncher
-import de.lemke.commonutils.ui.utils.bindColorSwatch
 import de.lemke.commonutils.ui.utils.collectState
 import de.lemke.commonutils.ui.utils.launchBitmapExport
-import de.lemke.commonutils.ui.utils.onSingleLaunchClick
 import de.lemke.commonutils.ui.utils.registerForDocumentPick
 import de.lemke.commonutils.ui.utils.showColorPickerOnce
 import de.lemke.commonutils.ui.utils.showInAppReviewOnBack
@@ -45,17 +43,13 @@ import de.lemke.commonutils.ui.utils.singleLaunch
 import de.lemke.commonutils.ui.utils.singleLaunchMenuItem
 import de.lemke.commonutils.ui.utils.toast
 import de.lemke.geticon.R
-import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
-import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.databinding.ActivityIconBinding
 import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
 import dev.oneuiproject.oneui.ktx.dpToPx
 import dev.oneuiproject.oneui.ktx.hideSoftInput
-import dev.oneuiproject.oneui.ktx.onProgressChanged
 import dev.oneuiproject.oneui.layout.ToolbarLayout
 import dev.oneuiproject.oneui.layout.suggestion.ButtonData
 import dev.oneuiproject.oneui.layout.suggestion.SuggestAppBarData
-import java.util.Locale
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -64,12 +58,29 @@ class IconActivity : AbsFloatingScrollActivity() {
     lateinit var inAppReview: InAppReview
 
     private lateinit var binding: ActivityIconBinding
+    private val picture get() = binding.pictureGroup
     private val viewModel: IconViewModel by viewModels()
-    private var isRendering = false
+    private lateinit var panel: IconPanelBinder
+    private var navigationBarInset = 0
     private var suggestViewSet = false
 
     private val exportBitmapResultLauncher: SingleLaunchResultLauncher<Intent> =
         registerForDocumentPick { viewModel.onDocumentPicked(it) }
+
+    private val panelListener =
+        object : IconPanelListener {
+            override fun onMaskChanged(enabled: Boolean) = viewModel.onMaskChanged(enabled)
+
+            override fun onColorChanged(enabled: Boolean) = viewModel.onColorChanged(enabled)
+
+            override fun onSizeChanged(size: Int) = viewModel.onSizeChanged(size)
+
+            override fun onSizeSubmitted() = hideSoftInput()
+
+            override fun onBackgroundColorClicked() = showColorPicker(isBackground = true)
+
+            override fun onForegroundColorClicked() = showColorPicker(isBackground = false)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,6 +110,7 @@ class IconActivity : AbsFloatingScrollActivity() {
         navBarInset: Int,
         ablCurrentHeight: Int,
     ) {
+        navigationBarInset = navBarInset
         binding.sidePanel?.updateLayoutParams<MarginLayoutParams> { bottomMargin = bottomOcclusion + ablCurrentHeight }
     }
 
@@ -125,32 +137,36 @@ class IconActivity : AbsFloatingScrollActivity() {
 
     private fun updatePictureSide() {
         val pictureSide = resources.configuration.pictureSideDp.dpToPx(resources)
-        binding.icon.updateLayoutParams {
+        picture.icon.updateLayoutParams {
             width = pictureSide
             height = pictureSide
         }
     }
 
+    /** Keeps the picture group free above the floating panel, whose rows scroll then. Returns whether the limit changed. */
+    private fun limitPanelHeight(): Boolean {
+        val space =
+            binding.preview.height - navigationBarInset - binding.pictureGroup.root.height - SPACE_AROUND_PICTURE_DP.dpToPx(resources)
+        val maxHeight =
+            if (binding.panelScroll ==
+                null
+            ) {
+                View.MEASURED_SIZE_MASK
+            } else {
+                space.coerceAtLeast(MIN_PANEL_HEIGHT_DP.dpToPx(resources))
+            }
+        val isChanged = binding.sizePanel.maxHeight != maxHeight
+        if (isChanged) binding.sizePanel.maxHeight = maxHeight
+        return isChanged
+    }
+
     private fun initViews() {
         updatePictureSide()
-        binding.icon.setOnLongClickListener { copyIcon() }
+        panel = IconPanelBinder(binding.panel, panelListener)
+        picture.icon.setOnLongClickListener { copyIcon() }
         binding.sidePanel?.isNestedScrollingEnabled = false
-        binding.maskedCheckbox.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (!isRendering) viewModel.onMaskChanged(isChecked)
-        }
-        binding.colorCheckbox.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (!isRendering) viewModel.onColorChanged(isChecked)
-        }
-        binding.sizeEdittext.setOnEditorActionListener { _, _, _ ->
-            onSizeSubmitted()
-            hideSoftInput()
-            true
-        }
-        binding.sizeSeekbar.min = MIN_ICON_SIZE
-        binding.sizeSeekbar.max = MAX_ICON_SIZE
-        binding.sizeSeekbar.onProgressChanged { onSeekbarProgressChanged(it) }
-        binding.colorButtonBackground.onSingleLaunchClick { showColorPicker(isBackground = true) }
-        binding.colorButtonForeground.onSingleLaunchClick { showColorPicker(isBackground = false) }
+        binding.panelScroll?.isNestedScrollingEnabled = false
+        binding.root.viewTreeObserver.addOnPreDrawListener { !limitPanelHeight() }
     }
 
     private fun onExportResult(result: BitmapExport.Result) {
@@ -169,31 +185,15 @@ class IconActivity : AbsFloatingScrollActivity() {
     }
 
     private fun renderState(state: IconUiState) {
-        isRendering = true
         if (state.appName.isNotEmpty()) {
             binding.root.setTitle(state.appName)
-            binding.icon.contentDescription = getString(R.string.app_icon_of, state.appName)
+            picture.icon.contentDescription = getString(R.string.app_icon_of, state.appName)
         }
         state.preview?.let {
-            binding.icon.setImageBitmap(it)
-            binding.sizeInfo.text = sizeInfo(state.style.size, state.blurryAbove)
+            picture.icon.setImageBitmap(it)
+            picture.sizeInfo.text = sizeInfo(state.style.size, state.blurryAbove)
         }
-        val style = state.style
-        binding.maskedCheckbox.isChecked = style.maskEnabled && state.kind.canMask
-        binding.maskedCheckbox.isEnabled = state.kind.canMask
-        binding.colorCheckbox.isChecked = style.colorEnabled && state.kind.canTint
-        binding.colorCheckbox.isEnabled = state.kind.canTint
-        if (binding.sizeSeekbar.progress != style.size) binding.sizeSeekbar.progress = style.size
-        if (binding.sizeEdittext.text
-                .toString()
-                .toIntOrNull() != style.size
-        ) {
-            binding.sizeEdittext.setText("%d".format(Locale.getDefault(), style.size))
-        }
-        isRendering = false
-        val colorButtonsEnabled = state.kind.canTint && style.colorEnabled
-        binding.colorButtonBackground.bindColorSwatch(style.backgroundColor, colorButtonsEnabled)
-        binding.colorButtonForeground.bindColorSwatch(style.foregroundColor, colorButtonsEnabled)
+        panel.render(IconPanelState(state.style, state.kind))
         if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true
@@ -213,27 +213,8 @@ class IconActivity : AbsFloatingScrollActivity() {
     }
 
     private fun renderExportControls(export: BitmapExport) {
-        binding.icon.isLongClickable = export != BitmapExport.Running
+        picture.icon.isLongClickable = export != BitmapExport.Running
         invalidateOptionsMenu()
-    }
-
-    private fun onSizeSubmitted() {
-        val field = binding.sizeEdittext
-        val size =
-            field.text
-                .toString()
-                .toIntOrNull()
-                ?.coerceIn(MIN_ICON_SIZE, MAX_ICON_SIZE) ?: return
-        val formatted = "%d".format(Locale.getDefault(), size)
-        if (field.text.toString() != formatted) {
-            field.setText(formatted)
-            field.setSelection(formatted.length)
-        }
-        viewModel.onSizeChanged(size)
-    }
-
-    private fun onSeekbarProgressChanged(progress: Int) {
-        viewModel.onSizeChanged(progress)
     }
 
     private fun onColorPicked(
@@ -273,6 +254,8 @@ class IconActivity : AbsFloatingScrollActivity() {
 
     companion object {
         const val KEY_APPLICATION_INFO = "applicationInfo"
+        private const val SPACE_AROUND_PICTURE_DP = 32
+        private const val MIN_PANEL_HEIGHT_DP = 200
         private const val BACKGROUND_COLOR_PICKER_TAG = "backgroundColorPicker"
         private const val FOREGROUND_COLOR_PICKER_TAG = "foregroundColorPicker"
     }

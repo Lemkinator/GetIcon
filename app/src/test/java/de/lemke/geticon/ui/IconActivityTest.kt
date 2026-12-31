@@ -84,6 +84,7 @@ import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.IconRendererModule
 import de.lemke.geticon.domain.model.IconKind
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
@@ -1367,8 +1368,54 @@ class IconActivityTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun panel_onTallScreen_doesNotScroll() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val panel = activity.findViewById<View>(R.id.panelScroll)
+                panel.canScrollVertically(1) shouldBe false
+                panel.canScrollVertically(-1) shouldBe false
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "sw600dp-w800dp-h1280dp")
+    fun panel_onTablet_isCentered() = assertPanelCentered(R.id.preview, widthDp = 560)
+
+    @Test
+    @Config(qualifiers = "sw600dp-w1280dp-h800dp-land")
+    fun panel_onTabletInLandscape_isCenteredInItsHalf() = assertPanelCentered(R.id.sidePanel, widthDp = 410)
+
+    private fun assertPanelCentered(
+        columnId: Int,
+        widthDp: Int,
+    ) {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val panel = activity.findViewById<View>(R.id.sizePanel)
+                (panel.width / activity.resources.displayMetrics.density).roundToInt() shouldBe widthDp
+                panel.boundsInWindow().centerX() shouldBeInRange
+                    activity
+                        .findViewById<View>(columnId)
+                        .boundsInWindow()
+                        .centerX()
+                        .let { it - 1..it + 1 }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun smallScreen_everyPanelControlCanBeReached() = assertEveryPanelControlCanBeReached()
+
+    @Test
     @Config(qualifiers = "w480dp-h200dp-land")
-    fun landscape_lowWindow_everyPanelControlCanBeReached() {
+    fun landscape_lowWindow_everyPanelControlCanBeReached() = assertEveryPanelControlCanBeReached()
+
+    private fun assertEveryPanelControlCanBeReached() {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             panelControls.forEach { id ->
