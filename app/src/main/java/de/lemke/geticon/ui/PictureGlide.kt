@@ -50,6 +50,6 @@ internal class PictureGlide(
     private companion object {
         const val MOVE_TIMEOUT_MS = 500L
         const val DURATION_MS = 250L
-        val INTERPOLATOR = PathInterpolator(0.22f, 0.25f, 0f, 1f)
+        private val INTERPOLATOR = PathInterpolator(0.22f, 0.25f, 0f, 1f)
     }
 }

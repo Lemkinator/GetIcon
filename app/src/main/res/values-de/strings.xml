@@ -35,7 +35,10 @@
     <string name="style_automatic_of">Stil %1$d von %2$d, automatisch</string>
     <string name="size_sharp">%1$d × %1$d px · scharf</string>
     <string name="size_blurry_above">%1$d × %1$d px · unscharf über %2$d px</string>
-    <string name="size_pixels">%1$d Pixel</string>
+    <plurals name="size_pixels">
+        <item quantity="one">%1$d Pixel</item>
+        <item quantity="other">%1$d Pixel</item>
+    </plurals>
 
     <string name="color">Farbe</string>
     <string name="icon_source_original">Original</string>

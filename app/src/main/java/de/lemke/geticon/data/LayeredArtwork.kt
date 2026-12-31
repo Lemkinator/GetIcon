@@ -68,7 +68,7 @@ internal class LayeredArtwork(
     themedLayer: IconLayer? = null,
 ) : IconArtwork {
     private val untinted = foreground.withoutTint()
-    private val mark = themedLayer?.withoutTint() ?: untinted
+    private val mark = if (themedLayer == null) untinted else themedLayer.withoutTint()
     private val tones = iconLooksOf(background.analysisPixels(), untinted.analysisPixels(), themedLayer?.let { mark.analysisPixels() })
     private val pictureSharpUpTo =
         (if (foreground.analysisPixels().all { it == Color.TRANSPARENT }) background else foreground).sharpUpTo

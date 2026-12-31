@@ -772,7 +772,7 @@ class IconActivityTest {
             }
             repeat(30) {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-                scenario.onActivity { positions += it.findViewById<View>(R.id.pictureGroup).y }
+                scenario.onActivity { activity -> positions += activity.findViewById<View>(R.id.pictureGroup).y }
             }
             ShadowChoreographer.setPaused(false)
             scenario.onActivity { activity ->
@@ -1235,6 +1235,24 @@ class IconActivityTest {
             }
             idleMainLooper()
             scenario.onActivity { it.styleRow().visibility shouldBe View.GONE }
+        }
+    }
+
+    @Test
+    fun styleRow_fewerStyles_removesTheOthers() {
+        appIcon.looks = IconLook.entries
+        userSettings.colorEnabled = true
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures().size shouldBe 3
+                appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.BRIGHTNESS)
+                activity.shapePictures().last().performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.stylePictures().map { it.contentDescription } shouldBe listOf("Style 1 of 2, automatic", "Style 2 of 2")
+            }
         }
     }
 

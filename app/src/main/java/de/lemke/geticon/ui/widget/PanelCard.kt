@@ -31,7 +31,6 @@ class PanelCard(
 
     var maxHeight: Int = MEASURED_SIZE_MASK
         set(value) {
-            if (field == value) return
             field = value
             requestLayout()
         }

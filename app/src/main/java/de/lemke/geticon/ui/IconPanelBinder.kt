@@ -125,7 +125,7 @@ internal class IconPanelBinder(
             shapes = state.shapes
             panel.shapeRow.setChoices(shapes.map { PictureChoice(shapePicture(it), context.getString(it.nameId)) })
         }
-        panel.shapeRow.selectedIndex = shapes.indexOf(state.style.shape)
+        panel.shapeRow.select(shapes.indexOf(state.style.shape))
     }
 
     private fun renderLooks(state: IconPanelState) {
@@ -140,7 +140,7 @@ internal class IconPanelBinder(
                 },
             )
         }
-        panel.styleRow.selectedIndex = looks.indexOf(state.style.look).coerceAtLeast(0)
+        panel.styleRow.select(looks.indexOf(state.style.look).coerceAtLeast(0))
     }
 
     private fun shapePicture(shape: IconShape): Drawable =

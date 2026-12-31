@@ -139,20 +139,19 @@ private class SmallPicture(value: (index: Int) -> Float) {
     ): Boolean = (-1..1).any { row -> (-1..1).any { column -> slopes[index + row * SMALL_SIZE + column] > MARK_EDGE } }
 
     private fun fit(): FloatArray {
-        val limit = max(insideSmall.maxOf { values[it] } * HALF, MIN_FIT_OPACITY)
+        val limit = max(insideSmall.map { values[it] }.max() * HALF, MIN_FIT_OPACITY)
         val mark = insideSmall.filter { values[it] > limit }
         if (mark.size < MIN_FIT_PIXELS) return FloatArray(FIT_SIZE * FIT_SIZE)
-        val rows = stretched(mark.minOf { it / SMALL_SIZE }, mark.maxOf { it / SMALL_SIZE })
-        val columns = stretched(mark.minOf { it % SMALL_SIZE }, mark.maxOf { it % SMALL_SIZE })
+        val rows = stretched(mark.map { it / SMALL_SIZE })
+        val columns = stretched(mark.map { it % SMALL_SIZE })
         return FloatArray(FIT_SIZE * FIT_SIZE) { valueAt(rows[it / FIT_SIZE], columns[it % FIT_SIZE]) }
     }
 
-    /** The positions of [FIT_SIZE] points spread evenly over the pixels from [first] to [last]. */
-    private fun stretched(
-        first: Int,
-        last: Int,
-    ) = FloatArray(FIT_SIZE) {
-        (first + (it + HALF) * (last + 1 - first) / FIT_SIZE - HALF).coerceIn(0f, SMALL_SIZE - 1f)
+    /** The positions of [FIT_SIZE] points spread evenly from the first to the last of [pixels]. */
+    private fun stretched(pixels: List<Int>): FloatArray {
+        val first = pixels.min()
+        val step = (pixels.max() + 1 - first) / FIT_SIZE.toFloat()
+        return FloatArray(FIT_SIZE) { (first + (it + HALF) * step - HALF).coerceIn(0f, SMALL_SIZE - 1f) }
     }
 
     private fun valueAt(

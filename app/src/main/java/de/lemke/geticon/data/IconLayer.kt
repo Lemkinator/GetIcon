@@ -35,7 +35,7 @@ internal class IconLayer(
 
     /** A copy, so that this layer keeps the tint its app gave it. */
     fun withoutTint(): IconLayer {
-        val copy = drawable.constantState?.newDrawable()?.mutate() ?: return this
+        val copy = (drawable.constantState ?: return this).newDrawable().mutate()
         copy.setTintList(null)
         return IconLayer(copy, bounds, visibleWidth)
     }

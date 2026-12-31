@@ -124,7 +124,7 @@ class SizeSeekBar(
     }
 
     private fun describeSize() {
-        ViewCompat.setStateDescription(this, resources.getString(R.string.size_pixels, shownSize))
+        ViewCompat.setStateDescription(this, resources.getQuantityString(R.plurals.size_pixels, shownSize, shownSize))
     }
 
     private companion object {

@@ -51,6 +51,24 @@ class IconLooksTest : ShouldSpec(
             looks(layer(0xFF101820.toInt()), corner, layer(BLACK, HOLE)) shouldBe listOf(AUTOMATIC, BRIGHTNESS)
         }
 
+        should("offer a mark that hardly differs from its ground") {
+            looks(layer(RED), layer(0xFFE00000.toInt(), MARK), layer(CLEAR, MARK, layer(BLACK))) shouldBe listOf(AUTOMATIC, CONTRAST)
+        }
+
+        should("offer the mark of an icon whose themed layer is nearly empty") {
+            looks(layer(RED), layer(WHITE, MARK), layer(BLACK, Box(70, 70, 74, 74))) shouldBe listOf(AUTOMATIC, CONTRAST)
+        }
+
+        should("leave out a look that loses most of the drawing") {
+            val stripes = (0 until 144 step 24).fold(layer(WHITE)) { picture, x -> layer(BLACK, Box(x, 0, x + 12, 144), picture) }
+            looks(stripes, layer(RED, MARK), layer(BLACK, HOLE)) shouldBe listOf(AUTOMATIC, BRIGHTNESS)
+        }
+
+        should("leave out a look that is nearly empty or nearly full") {
+            looks(layer(RED), layer(WHITE, Box(70, 70, 74, 74)), layer(BLACK, MARK)) shouldBe listOf(AUTOMATIC)
+            looks(layer(WHITE), layer(BLACK, Box(0, 20, 14, 124), layer(WHITE)), layer(BLACK, MARK)) shouldBe listOf(AUTOMATIC)
+        }
+
         should("take each look from its own source") {
             val tones = iconLooksOf(layer(RED), layer(WHITE, MARK), layer(CLEAR, MARK, layer(BLACK)))
             tones.getValue(AUTOMATIC) shouldBe IconTones.Themed

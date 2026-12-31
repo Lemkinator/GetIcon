@@ -43,15 +43,10 @@ class PictureChoiceRow(
 ) : LinearLayout(context, attrs) {
     private val binding = ViewPictureChoiceRowBinding.inflate(LayoutInflater.from(context), this)
     private var picturePadding = 0
+    private var selectedIndex = 0
 
     /** Receives the index of a picture that the user taps. */
     var onSelected: (index: Int) -> Unit = {}
-
-    var selectedIndex: Int = 0
-        set(value) {
-            field = value
-            updateSelection()
-        }
 
     init {
         context.withStyledAttributes(attrs, R.styleable.PictureChoiceRow) {
@@ -90,6 +85,11 @@ class PictureChoiceRow(
             picture.contentDescription = choice.name
             TooltipCompat.setTooltipText(picture, choice.name)
         }
+        updateSelection()
+    }
+
+    fun select(index: Int) {
+        selectedIndex = index
         updateSelection()
     }
 

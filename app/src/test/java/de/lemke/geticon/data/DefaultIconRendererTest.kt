@@ -611,6 +611,11 @@ class DefaultIconRendererTest {
     }
 
     @Test
+    fun `color keeps a full icon without layers at its full size`() {
+        load(app { bitmap(192) }).sharpUpTo(ORIGINAL, tinted()) shouldBe 192
+    }
+
+    @Test
     fun `a stretched bitmap is sharp only up to its coarser side`() {
         fun stretched(
             width: Int,
