@@ -29,6 +29,15 @@ enum class IconShape(
     SQUIRCLE("squircle", "squircle"),
 }
 
+/** Where the picture of an icon comes from. */
+enum class IconSource {
+    /** The icon the app ships, in its best quality. */
+    ORIGINAL,
+
+    /** The icon as this phone shows it, for example with a theme. */
+    HOME_SCREEN,
+}
+
 data class IconStyle(
     val size: Int,
     val shape: IconShape,

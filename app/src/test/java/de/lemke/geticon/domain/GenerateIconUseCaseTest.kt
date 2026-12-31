@@ -20,6 +20,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import de.lemke.geticon.data.FakeAppIcon
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ShouldSpec
@@ -36,7 +37,7 @@ class GenerateIconUseCaseTest : ShouldSpec(
 
         should("return the rendered icon with its export file name") {
             val icon = FakeAppIcon(bitmap, preview = mockk())
-            generateIcon(app, icon, style) shouldBe GeneratedIcon(bitmap, "com.example.app_mask")
+            generateIcon(app, icon, IconSource.ORIGINAL, style) shouldBe GeneratedIcon(bitmap, "com.example.app_mask")
             icon.renders shouldBe listOf(style)
         }
 
@@ -49,14 +50,23 @@ class GenerateIconUseCaseTest : ShouldSpec(
         ).forEach { (shape, suffix) ->
             should("name the export file of the shape $shape with $suffix") {
                 val named = style.copy(shape = shape)
-                generateIcon(app, FakeAppIcon(bitmap), named).fileName shouldBe "com.example.app_$suffix"
-                generateIcon(app, FakeAppIcon(bitmap), named.copy(colorEnabled = true)).fileName shouldBe "com.example.app_${suffix}_mono"
+                generateIcon(app, FakeAppIcon(bitmap), IconSource.ORIGINAL, named).fileName shouldBe "com.example.app_$suffix"
+                generateIcon(app, FakeAppIcon(bitmap), IconSource.ORIGINAL, named.copy(colorEnabled = true)).fileName shouldBe
+                    "com.example.app_${suffix}_mono"
             }
+        }
+
+        should("mark the home screen icon at the end of the file name") {
+            val icon = FakeAppIcon(bitmap)
+            generateIcon(app, icon, IconSource.HOME_SCREEN, style).fileName shouldBe "com.example.app_mask_home"
+            generateIcon(app, icon, IconSource.HOME_SCREEN, style.copy(colorEnabled = true)).fileName shouldBe
+                "com.example.app_mask_mono_home"
+            icon.renderSources shouldBe listOf(IconSource.HOME_SCREEN, IconSource.HOME_SCREEN)
         }
 
         should("propagate a render failure") {
             val icon = FakeAppIcon(bitmap).apply { failure = IOException("render failed") }
-            shouldThrow<IOException> { generateIcon(app, icon, style) }.message shouldBe "render failed"
+            shouldThrow<IOException> { generateIcon(app, icon, IconSource.ORIGINAL, style) }.message shouldBe "render failed"
         }
     },
 )

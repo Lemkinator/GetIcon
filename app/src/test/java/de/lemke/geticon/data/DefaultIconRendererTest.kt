@@ -37,6 +37,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.App
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource.HOME_SCREEN
+import de.lemke.geticon.domain.model.IconSource.ORIGINAL
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
 import io.kotest.matchers.ints.shouldBeInRange
@@ -44,6 +46,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -66,7 +69,7 @@ class DefaultIconRendererTest {
     @Before
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<App>()
-        renderer = DefaultIconRenderer(app, OriginalIconLoader(app), executor.asCoroutineDispatcher())
+        renderer = DefaultIconRenderer(app, OriginalIconLoader(app), DefaultApkImporter(app), executor.asCoroutineDispatcher())
     }
 
     @After
@@ -143,11 +146,11 @@ class DefaultIconRendererTest {
         val icon = load(app { glyphIcon() })
         val style = filled(backgroundColor = Color.TRANSPARENT, shape = IconShape.PHONE)
         runBlocking {
-            val preview = icon.preview(style)
+            val preview = icon.preview(ORIGINAL, style)
             preview.centerPixel() shouldBe Color.GREEN
             preview.getPixel(0, 0) shouldBe Color.TRANSPARENT
             (60 until 180 step 30).map { preview.getPixel(it, preview.height / 2) }.toSet() shouldBe setOf(Color.WHITE, 0xFFD9D9D9.toInt())
-            icon.render(style).getPixel(10, 32) shouldBe Color.TRANSPARENT
+            icon.render(ORIGINAL, style).getPixel(10, 32) shouldBe Color.TRANSPARENT
         }
     }
 
@@ -155,7 +158,39 @@ class DefaultIconRendererTest {
     fun `keeps the checkerboard away from the edge of an opaque icon`() {
         val icon = load(app { glyphIcon() })
         val style = plain(size = 725, shape = IconShape.CIRCLE)
-        runBlocking { icon.preview(style).sameAs(icon.render(style)) shouldBe true }
+        runBlocking { icon.preview(ORIGINAL, style).sameAs(icon.render(ORIGINAL, style)) shouldBe true }
+    }
+
+    @Test
+    fun `offers the home screen icon only when it looks different`() {
+        load(installedApp()).sources shouldBe listOf(ORIGINAL)
+        val icon = load(installedApp { AdaptiveIconDrawable(ColorDrawable(Color.RED), null) })
+        icon.sources shouldBe listOf(ORIGINAL, HOME_SCREEN)
+        runBlocking {
+            icon.preview(HOME_SCREEN, plain()).centerPixel() shouldBe Color.RED
+            icon.render(HOME_SCREEN, plain()).centerPixel() shouldBe Color.RED
+            icon.render(ORIGINAL, plain()).sameAs(load(installedApp()).render(ORIGINAL, plain())) shouldBe true
+        }
+        icon.sharpUpTo(HOME_SCREEN, plain()) shouldBe null
+    }
+
+    @Test
+    fun `offers only the original when the home screen icon does not load`() {
+        val icon = load(installedApp { throw IllegalStateException("forced failure") })
+        icon.sources shouldBe listOf(ORIGINAL)
+        icon.isPlaceholder shouldBe false
+    }
+
+    @Test
+    fun `offers only the original for an imported APK`() {
+        val app = ApplicationProvider.getApplicationContext<App>()
+        val imported = File(app.applicationInfo.sourceDir).copyTo(File(app.cacheDir, "imported.apk"), overwrite = true)
+        val applicationInfo = installedApp { ColorDrawable(Color.RED) }.apply { sourceDir = imported.path }
+        applicationInfo.publicSourceDir = imported.path
+        load(applicationInfo).run {
+            isPlaceholder shouldBe false
+            sources shouldBe listOf(ORIGINAL)
+        }
     }
 
     @Test
@@ -230,8 +265,8 @@ class DefaultIconRendererTest {
     @Test
     fun `the coarser layer decides the sharp size when both layers make the mark`() {
         val icon = load(app { AdaptiveIconDrawable(bitmap(324), bitmap(432)) })
-        icon.sharpUpTo(plain()) shouldBe 288
-        icon.sharpUpTo(tinted()) shouldBe 216
+        icon.sharpUpTo(ORIGINAL, plain()) shouldBe 288
+        icon.sharpUpTo(ORIGINAL, tinted()) shouldBe 216
     }
 
     @Test
@@ -383,8 +418,8 @@ class DefaultIconRendererTest {
     fun `the white ground raises the sharp size of an icon without layers`() {
         val dot = createBitmap(192, 192).apply { setPixels(IntArray(60 * 60) { Color.BLUE }, 0, 60, 66, 66, 60, 60) }
         load(app { BitmapDrawable(resources, dot) }).run {
-            sharpUpTo(plain()) shouldBe 192
-            sharpUpTo(plain(shape = IconShape.CIRCLE)) shouldBe 274
+            sharpUpTo(ORIGINAL, plain()) shouldBe 192
+            sharpUpTo(ORIGINAL, plain(shape = IconShape.CIRCLE)) shouldBe 274
         }
     }
 
@@ -392,10 +427,10 @@ class DefaultIconRendererTest {
     fun `an icon that did not load takes no shape and no colors`() {
         val icon = load(app { throw IllegalStateException("forced failure") })
         runBlocking {
-            val raw = icon.render(plain())
-            icon.render(filled(backgroundColor = Color.MAGENTA, shape = IconShape.CIRCLE)).sameAs(raw) shouldBe true
+            val raw = icon.render(ORIGINAL, plain())
+            icon.render(ORIGINAL, filled(backgroundColor = Color.MAGENTA, shape = IconShape.CIRCLE)).sameAs(raw) shouldBe true
         }
-        icon.sharpUpTo(tinted()) shouldBe icon.sharpUpTo(plain())
+        icon.sharpUpTo(ORIGINAL, tinted()) shouldBe icon.sharpUpTo(ORIGINAL, plain())
     }
 
     @Test
@@ -425,9 +460,9 @@ class DefaultIconRendererTest {
         val tinted = ColorDrawable(Color.BLUE).apply { setTint(Color.CYAN) }
         val icon = load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), InsetDrawable(tinted, 0.35f)) })
         runBlocking {
-            icon.render(plain()).centerPixel() shouldBe Color.CYAN
-            icon.render(tinted()).centerPixel() shouldBe Color.GREEN
-            icon.render(plain()).centerPixel() shouldBe Color.CYAN
+            icon.render(ORIGINAL, plain()).centerPixel() shouldBe Color.CYAN
+            icon.render(ORIGINAL, tinted()).centerPixel() shouldBe Color.GREEN
+            icon.render(ORIGINAL, plain()).centerPixel() shouldBe Color.CYAN
         }
     }
 
@@ -444,11 +479,11 @@ class DefaultIconRendererTest {
         val icon = load(app { glyphIcon() })
         val style = filled(backgroundColor = Color.MAGENTA, shape = IconShape.PHONE)
         runBlocking {
-            val preview = icon.preview(style)
-            val render = icon.render(style)
+            val preview = icon.preview(ORIGINAL, style)
+            val render = icon.render(ORIGINAL, style)
             repeat(20) {
-                val previews = async { icon.preview(style) }
-                val renders = async { icon.render(style) }
+                val previews = async { icon.preview(ORIGINAL, style) }
+                val renders = async { icon.render(ORIGINAL, style) }
                 previews.await().sameAs(preview) shouldBe true
                 renders.await().sameAs(render) shouldBe true
             }
@@ -459,15 +494,15 @@ class DefaultIconRendererTest {
     fun `draws the preview for the screen, whatever the size of the style`() {
         val icon = load(app { glyphIcon() })
         runBlocking {
-            icon.preview(plain(size = 16)).width shouldBe 725
-            icon.preview(plain(size = 1024)).height shouldBe 725
+            icon.preview(ORIGINAL, plain(size = 16)).width shouldBe 725
+            icon.preview(ORIGINAL, plain(size = 1024)).height shouldBe 725
         }
     }
 
     @Test
     @Config(qualifiers = "xxxhdpi")
     fun `limits the preview on a dense screen`() {
-        runBlocking { load(app { glyphIcon() }).preview(plain()).width shouldBe 768 }
+        runBlocking { load(app { glyphIcon() }).preview(ORIGINAL, plain()).width shouldBe 768 }
     }
 
     @Test
@@ -538,20 +573,20 @@ class DefaultIconRendererTest {
 
     @Test
     fun `the background decides the sharp size when the foreground is empty`() {
-        load(app { AdaptiveIconDrawable(bitmap(432), ColorDrawable(Color.TRANSPARENT)) }).sharpUpTo(plain()) shouldBe 288
-        load(app { AdaptiveIconDrawable(bitmap(432), null) }).sharpUpTo(plain()) shouldBe 288
+        load(app { AdaptiveIconDrawable(bitmap(432), ColorDrawable(Color.TRANSPARENT)) }).sharpUpTo(ORIGINAL, plain()) shouldBe 288
+        load(app { AdaptiveIconDrawable(bitmap(432), null) }).sharpUpTo(ORIGINAL, plain()) shouldBe 288
     }
 
     @Test
     fun `the themed layer decides the sharp size with color`() {
         val icon = load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), bitmap(432), bitmap(324)) })
-        icon.sharpUpTo(plain()) shouldBe 288
-        icon.sharpUpTo(tinted()) shouldBe 216
+        icon.sharpUpTo(ORIGINAL, plain()) shouldBe 288
+        icon.sharpUpTo(ORIGINAL, tinted()) shouldBe 216
     }
 
     @Test
     fun `a legacy icon is sharp up to the width of its bitmap`() {
-        load(app { bitmap(192) }).sharpUpTo(plain(shape = IconShape.PHONE)) shouldBe 192
+        load(app { bitmap(192) }).sharpUpTo(ORIGINAL, plain(shape = IconShape.PHONE)) shouldBe 192
     }
 
     @Test
@@ -577,7 +612,7 @@ class DefaultIconRendererTest {
     }
 
     private fun foregroundSharpUpTo(foreground: Drawable): Int? =
-        load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), foreground) }).sharpUpTo(plain())
+        load(app { AdaptiveIconDrawable(ColorDrawable(Color.RED), foreground) }).sharpUpTo(ORIGINAL, plain())
 
     private fun load(applicationInfo: ApplicationInfo): AppIcon = runBlocking { renderer.load(applicationInfo) }
 
@@ -587,7 +622,7 @@ class DefaultIconRendererTest {
     ): Rendered =
         runBlocking {
             val icon = load(applicationInfo)
-            Rendered(icon.render(style), icon.isPlaceholder)
+            Rendered(icon.render(ORIGINAL, style), icon.isPlaceholder)
         }
 
     private class Rendered(
@@ -597,6 +632,16 @@ class DefaultIconRendererTest {
 
     private class UncopyableColor(color: Int) : ColorDrawable(color) {
         override fun getConstantState(): ConstantState? = null
+    }
+
+    /** The installed app, with the phone showing [phoneIcon] for it. */
+    private fun installedApp(phoneIcon: (() -> Drawable)? = null): ApplicationInfo {
+        val context = ApplicationProvider.getApplicationContext<App>()
+        val installed = context.packageManager.getApplicationInfo(context.packageName, 0)
+        if (phoneIcon == null) return installed
+        return object : ApplicationInfo(installed) {
+            override fun loadIcon(pm: PackageManager): Drawable = phoneIcon()
+        }
     }
 
     private fun app(icon: () -> Drawable): ApplicationInfo =

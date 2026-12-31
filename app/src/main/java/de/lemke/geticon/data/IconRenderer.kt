@@ -26,6 +26,9 @@ import androidx.core.graphics.drawable.toDrawable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import de.lemke.commonutils.di.DefaultDispatcher
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource.HOME_SCREEN
+import de.lemke.geticon.domain.model.IconSource.ORIGINAL
+import java.io.File
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
@@ -45,6 +48,7 @@ interface IconRenderer {
 class DefaultIconRenderer @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val originalIconLoader: OriginalIconLoader,
+    private val apkImporter: ApkImporter,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
 ) : IconRenderer {
     override val shapes: List<IconShape> by lazy { offeredShapes(IconShape.PHONE.outline()) }
@@ -55,8 +59,12 @@ class DefaultIconRenderer @Inject constructor(
         withContext(dispatcher) {
             val density = context.resources.displayMetrics.density
             val previewSize = (MAX_PREVIEW_DP * density).roundToInt().coerceAtMost(MAX_PREVIEW_PX)
-            val icon = originalIconLoader.load(applicationInfo) ?: loadPhoneIcon(applicationInfo, density)
-            DefaultAppIcon(artworkOf(icon ?: placeholder(density)), previewSize, isPlaceholder = icon == null, dispatcher)
+            val original = originalIconLoader.load(applicationInfo)
+            val icon = original ?: loadPhoneIcon(applicationInfo, density)
+            val artwork = artworkOf(icon ?: placeholder(density))
+            val homeScreen = if (original == null) null else homeScreenArtwork(applicationInfo, density)?.takeIf { it.differsFrom(artwork) }
+            val artworks = if (homeScreen == null) mapOf(ORIGINAL to artwork) else mapOf(ORIGINAL to artwork, HOME_SCREEN to homeScreen)
+            DefaultAppIcon(artworks, previewSize, isPlaceholder = icon == null, dispatcher)
         }
 
     private fun artworkOf(icon: LoadedIcon): IconArtwork =
@@ -64,6 +72,13 @@ class DefaultIconRenderer @Inject constructor(
             is AdaptiveIconDrawable -> layeredArtworkOf(drawable, icon.themedLayer, icon.density)
             else -> FlatArtwork(drawable)
         }
+
+    /** The icon as the phone shows it. The phone shows none for an imported APK. */
+    private fun homeScreenArtwork(
+        applicationInfo: ApplicationInfo,
+        density: Float,
+    ): IconArtwork? =
+        if (apkImporter.isCached(File(applicationInfo.sourceDir))) null else loadPhoneIcon(applicationInfo, density)?.let(::artworkOf)
 
     private fun placeholder(density: Float): LoadedIcon {
         val picture = AppCompatResources.getDrawable(context, dev.oneuiproject.oneui.R.drawable.ic_oui_file_type_image)

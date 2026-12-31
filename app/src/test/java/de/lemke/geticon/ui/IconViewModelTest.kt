@@ -38,6 +38,7 @@ import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.UserSettings.Companion.MAX_ICON_SIZE
 import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.ShouldSpec
@@ -210,6 +211,40 @@ class IconViewModelTest : ShouldSpec(
                 userSettings.iconShape = IconShape.CIRCLE
                 buildViewModel(appInfo).state.value.style shouldBe defaultStyle
                 userSettings.iconShape shouldBe IconShape.CIRCLE
+            }
+
+            should("start with the original icon and offer the sources that the icon has") {
+                appIcon.sources = IconSource.entries
+                val state = buildViewModel(appInfo).state.value
+                state.source shouldBe IconSource.ORIGINAL
+                state.sources shouldBe listOf(IconSource.ORIGINAL, IconSource.HOME_SCREEN)
+                state.showsSourceSwitch shouldBe true
+            }
+
+            should("show no switch for one source or before the first picture") {
+                buildViewModel(appInfo).state.value.showsSourceSwitch shouldBe false
+                appIcon.sources = IconSource.entries
+                appIcon.gate = CompletableDeferred()
+                buildViewModel(appInfo).state.value.showsSourceSwitch shouldBe false
+            }
+
+            should("draw and export the home screen icon after its choice") {
+                appIcon.sources = IconSource.entries
+                val viewModel = buildViewModel(appInfo)
+                viewModel.onSourceSelected(IconSource.HOME_SCREEN)
+                viewModel.onSave()
+                appIcon.previewSources shouldBe listOf(IconSource.ORIGINAL, IconSource.HOME_SCREEN)
+                appIcon.renderSources shouldBe listOf(IconSource.HOME_SCREEN)
+            }
+
+            should("keep the source in the saved state of the page only") {
+                appIcon.sources = IconSource.entries
+                val handle = handleOf(appInfo)
+                buildViewModel(handle = handle).onSourceSelected(IconSource.HOME_SCREEN)
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.HOME_SCREEN
+                buildViewModel(appInfo).state.value.source shouldBe IconSource.ORIGINAL
+                appIcon.sources = listOf(IconSource.ORIGINAL)
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.ORIGINAL
             }
 
             should("load the icon once for several changes") {

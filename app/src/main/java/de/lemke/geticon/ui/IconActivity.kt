@@ -27,6 +27,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
 import androidx.activity.viewModels
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.SeslScrollable
 import androidx.lifecycle.Lifecycle.State.RESUMED
@@ -45,6 +46,7 @@ import de.lemke.commonutils.ui.utils.toast
 import de.lemke.geticon.R
 import de.lemke.geticon.databinding.ActivityIconBinding
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
 import dev.oneuiproject.oneui.ktx.dpToPx
 import dev.oneuiproject.oneui.ktx.hideSoftInput
@@ -100,7 +102,7 @@ class IconActivity : AbsFloatingScrollActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        updatePictureSide()
+        updatePictureSide(viewModel.state.value.showsSourceSwitch)
     }
 
     override fun getLayout(): ToolbarLayout = binding.root
@@ -139,8 +141,9 @@ class IconActivity : AbsFloatingScrollActivity() {
         }
     }
 
-    private fun updatePictureSide() {
-        val pictureSide = resources.configuration.pictureSideDp.dpToPx(resources)
+    private fun updatePictureSide(hasSwitch: Boolean) {
+        val pictureSide = resources.configuration.pictureSideDp(hasSwitch).dpToPx(resources)
+        if (picture.icon.layoutParams.width == pictureSide) return
         picture.icon.updateLayoutParams {
             width = pictureSide
             height = pictureSide
@@ -169,7 +172,8 @@ class IconActivity : AbsFloatingScrollActivity() {
     }
 
     private fun initViews() {
-        updatePictureSide()
+        picture.sourceOriginal.setOnClickListener { viewModel.onSourceSelected(IconSource.ORIGINAL) }
+        picture.sourceHomeScreen.setOnClickListener { viewModel.onSourceSelected(IconSource.HOME_SCREEN) }
         panel = IconPanelBinder(binding.panel, panelListener)
         pictureGlide = PictureGlide(picture.root)
         picture.icon.setOnLongClickListener { copyIcon() }
@@ -202,6 +206,9 @@ class IconActivity : AbsFloatingScrollActivity() {
             picture.icon.setImageBitmap(it)
             picture.sizeInfo.text = sizeInfo(state.style.size, state.blurryAbove)
         }
+        updatePictureSide(state.showsSourceSwitch)
+        picture.sourceSwitch.isVisible = state.showsSourceSwitch
+        picture.sourceSwitch.check(if (state.source == IconSource.ORIGINAL) R.id.sourceOriginal else R.id.sourceHomeScreen)
         panel.render(IconPanelState(state.shapes, state.style, isEnabled = !state.isPlaceholder))
         if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))

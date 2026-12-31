@@ -42,6 +42,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.PopupMenu
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.IntentCompat
@@ -90,6 +92,7 @@ import de.lemke.geticon.data.UserSettings.Companion.DEFAULT_BACKGROUND_COLOR
 import de.lemke.geticon.di.AppCoroutinesModule
 import de.lemke.geticon.di.IconRendererModule
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.ui.widget.SizeSeekBar
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.floats.shouldBeLessThan
@@ -1149,6 +1152,65 @@ class IconActivityTest {
     private fun SizeSeekBar.setPosition(position: Int) {
         val arguments = bundleOf(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE to position.toFloat())
         performAccessibilityAction(android.R.id.accessibilityActionSetProgress, arguments) shouldBe true
+    }
+
+    @Test
+    fun sourceSwitch_oneSource_isGone() {
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { it.findViewById<View>(R.id.sourceSwitch).visibility shouldBe View.GONE }
+        }
+    }
+
+    @Test
+    fun sourceSwitch_click_showsTheHomeScreenIconAndSurvivesRecreation() {
+        appIcon.sources = IconSource.entries
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.findViewById<View>(R.id.sourceSwitch).visibility shouldBe View.VISIBLE
+                activity.checkedSource() shouldBe "Original"
+                activity.findViewById<View>(R.id.sourceHomeScreen).performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.checkedSource() shouldBe "Home screen" }
+            scenario.recreate()
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.checkedSource() shouldBe "Home screen"
+                activity.findViewById<View>(R.id.sourceOriginal).performClick()
+            }
+            idleMainLooper()
+            scenario.onActivity { it.checkedSource() shouldBe "Original" }
+            appIcon.previewSources shouldBe listOf(IconSource.ORIGINAL, IconSource.HOME_SCREEN, IconSource.ORIGINAL)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de", fontScale = 1.5f)
+    fun sourceSwitch_longText_hasEqualHalvesWithoutCutText() {
+        appIcon.sources = IconSource.entries
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                val halves = listOf(R.id.sourceOriginal, R.id.sourceHomeScreen).map { activity.findViewById<RadioButton>(it) }
+                halves.map { it.text.toString() } shouldBe listOf("Original", "Startbildschirm")
+                halves.map { it.lineCount } shouldBe listOf(1, 1)
+                halves[0].width shouldBe halves[1].width
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun picture_inLandscapeWithTheSourceSwitch_isSmaller() {
+        appIcon.sources = IconSource.entries
+        assertPictureSide(152)
+    }
+
+    private fun IconActivity.checkedSource(): String {
+        val switch = findViewById<RadioGroup>(R.id.sourceSwitch)
+        return switch.findViewById<RadioButton>(switch.checkedRadioButtonId).text.toString()
     }
 
     @Test

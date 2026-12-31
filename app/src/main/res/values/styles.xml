@@ -20,6 +20,22 @@
         <item name="android:textColor">?android:textColorPrimary</item>
     </style>
 
+    <style name="IconSourceHalf" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/source_switch_half</item>
+        <item name="android:button">@null</item>
+        <item name="android:elevation">1dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minWidth">128dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textColor">@color/source_switch_text</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
     <style name="IconPanelName" parent="">
         <item name="android:textColor">?android:textColorPrimary</item>
         <item name="android:textSize">17sp</item>

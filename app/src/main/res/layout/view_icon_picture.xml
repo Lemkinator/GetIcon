@@ -35,4 +35,26 @@
         android:textColor="?android:textColorSecondary"
         android:textSize="14sp" />
 
+    <RadioGroup
+        android:id="@+id/sourceSwitch"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/source_switch_track"
+        android:measureWithLargestChild="true"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <RadioButton
+            android:id="@+id/sourceOriginal"
+            style="@style/IconSourceHalf"
+            android:text="@string/icon_source_original" />
+
+        <RadioButton
+            android:id="@+id/sourceHomeScreen"
+            style="@style/IconSourceHalf"
+            android:text="@string/icon_source_home_screen" />
+
+    </RadioGroup>
+
 </LinearLayout>

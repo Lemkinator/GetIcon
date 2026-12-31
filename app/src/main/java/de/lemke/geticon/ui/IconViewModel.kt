@@ -40,6 +40,7 @@ import de.lemke.geticon.data.UserSettings.Companion.MIN_ICON_SIZE
 import de.lemke.geticon.domain.GenerateIconUseCase
 import de.lemke.geticon.domain.GeneratedIcon
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import java.io.File
 import javax.inject.Inject
@@ -68,6 +69,8 @@ data class IconUiState(
             backgroundColor = DEFAULT_BACKGROUND_COLOR,
         ),
     val shapes: List<IconShape> = listOf(IconShape.PHONE),
+    val source: IconSource = IconSource.ORIGINAL,
+    val sources: List<IconSource> = listOf(IconSource.ORIGINAL),
     val isPlaceholder: Boolean = false,
     val sharpUpTo: Int? = null,
     val recentForegroundColors: List<Int> = listOf(DEFAULT_FOREGROUND_COLOR),
@@ -75,6 +78,9 @@ data class IconUiState(
 ) {
     /** The size above which the icon gets blurry, or null while the chosen size is sharp. */
     val blurryAbove: Int? get() = sharpUpTo?.takeIf { style.size > it }
+
+    /** The switch arrives together with the first picture, so that nothing moves later. */
+    val showsSourceSwitch: Boolean get() = preview != null && sources.size > 1
 }
 
 /** Whether the screen must close. The activity shows a [Reason], finishes and then reports it handled. */
@@ -90,7 +96,7 @@ sealed interface IconExit {
 
 @HiltViewModel
 class IconViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val userSettings: UserSettings,
     private val renderer: IconRenderer,
     private val exporter: BitmapExporter,
@@ -129,10 +135,17 @@ class IconViewModel @Inject constructor(
         return runCatchingContained {
             showStoredSettings(appInfo)
             renderer.load(appInfo)
-        }.onSuccess { icon -> state.update { it.copy(isPlaceholder = icon.isPlaceholder) } }
+        }.onSuccess { icon -> state.update { it.loaded(icon) } }
             .onFailure { exitWith(IconExit.GenerateFailed) }
             .getOrNull()
     }
+
+    private fun IconUiState.loaded(icon: AppIcon) =
+        copy(
+            isPlaceholder = icon.isPlaceholder,
+            sources = icon.sources,
+            source = savedStateHandle.get<IconSource>(KEY_SOURCE)?.takeIf { it in icon.sources } ?: IconSource.ORIGINAL,
+        )
 
     private fun isDeletedImport(appInfo: ApplicationInfo): Boolean {
         val sourceFile = File(appInfo.sourceDir ?: return false)
@@ -161,11 +174,16 @@ class IconViewModel @Inject constructor(
 
     /** Draws one preview at a time; a change of the size draws none, and only the latest change during a drawing draws one. */
     private suspend fun showPreviews(icon: AppIcon) {
-        state.map { it.style.copy(size = 0) }.distinctUntilChanged().collect { style ->
-            runCatchingContained { icon.preview(style) }
-                .onSuccess { preview -> state.update { it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(style)) } }
+        state.map { it.source to it.style.copy(size = 0) }.distinctUntilChanged().collect { (source, style) ->
+            runCatchingContained { icon.preview(source, style) }
+                .onSuccess { preview -> state.update { it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(source, style)) } }
                 .onFailure { exitWith(IconExit.GenerateFailed) }
         }
+    }
+
+    fun onSourceSelected(source: IconSource) {
+        savedStateHandle[KEY_SOURCE] = source
+        state.update { it.copy(source = source) }
     }
 
     fun onShapeSelected(shape: IconShape) {
@@ -255,10 +273,14 @@ class IconViewModel @Inject constructor(
     private suspend fun generate(): GeneratedIcon? {
         val icon = loadedIcon.await()
         if (applicationInfo == null || icon == null) return null
-        return runCatchingContained { GenerateIconUseCase(applicationInfo, icon, state.value.style) }.getOrNull()
+        return runCatchingContained { state.value.run { GenerateIconUseCase(applicationInfo, icon, source, style) } }.getOrNull()
     }
 
     private fun updateStyle(transform: IconStyle.() -> IconStyle) {
         state.update { it.copy(style = it.style.transform()) }
+    }
+
+    private companion object {
+        const val KEY_SOURCE = "source"
     }
 }
