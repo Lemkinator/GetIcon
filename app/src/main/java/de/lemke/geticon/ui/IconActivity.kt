@@ -17,6 +17,7 @@
 package de.lemke.geticon.ui
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -82,6 +83,11 @@ class IconActivity : AbsFloatingScrollActivity() {
         collectState(viewModel.exit, minActiveState = RESUMED) { if (it is IconExit.Reason) onExit(it) }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updatePictureSide()
+    }
+
     override fun getLayout(): ToolbarLayout = binding.root
 
     override fun getScrollingView(): SeslScrollable = binding.preview
@@ -117,12 +123,16 @@ class IconActivity : AbsFloatingScrollActivity() {
         }
     }
 
-    private fun initViews() {
+    private fun updatePictureSide() {
         val pictureSide = resources.configuration.pictureSideDp.dpToPx(resources)
         binding.icon.updateLayoutParams {
             width = pictureSide
             height = pictureSide
         }
+    }
+
+    private fun initViews() {
+        updatePictureSide()
         binding.icon.setOnLongClickListener { copyIcon() }
         binding.sidePanel?.isNestedScrollingEnabled = false
         binding.maskedCheckbox.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->

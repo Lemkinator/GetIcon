@@ -20,6 +20,7 @@ import android.app.Activity
 import android.content.ClipboardManager
 import android.content.DialogInterface
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Insets
@@ -89,6 +90,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldMatch
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.kotest.matchers.types.shouldNotBeSameInstanceAs
 import java.io.File
 import java.io.IOException
@@ -965,6 +967,25 @@ class IconActivityTest {
     @Test
     @Config(qualifiers = "w640dp-h360dp-land")
     fun picture_onSmallScreenInLandscape() = assertPictureSide(212)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun picture_followsTheWindowSize() {
+        val controller = Robolectric.buildActivity(IconActivity::class.java, appInfoIntent()).setup()
+        try {
+            val activity = controller.get()
+            activity.pictureLayoutSideDp() shouldBe 192
+            val lowWindow = Configuration(activity.resources.configuration).apply { screenHeightDp = 400 }
+            controller.configurationChange(lowWindow)
+            controller.get() shouldBeSameInstanceAs activity
+            activity.pictureLayoutSideDp() shouldBe 144
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    private fun IconActivity.pictureLayoutSideDp(): Int =
+        (findViewById<View>(R.id.icon).layoutParams.width / resources.displayMetrics.density).roundToInt()
 
     private fun assertPictureSide(expectedDp: Int) {
         launchWithAppInfo().use { scenario ->
