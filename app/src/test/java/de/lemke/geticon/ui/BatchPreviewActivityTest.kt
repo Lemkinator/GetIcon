@@ -366,6 +366,22 @@ class BatchPreviewActivityTest {
         }
 
     @Test
+    fun `the screen stays on only while the export runs`() =
+        withPage {
+            archives.onAdd = { CompletableDeferred<Unit>().await() }
+            act { it.keepsScreenOn shouldBe false }
+            save()
+            act { it.keepsScreenOn shouldBe true }
+            recreate()
+            idleMainLooper()
+            act { it.keepsScreenOn shouldBe true }
+            act { shownProgress().getButton(BUTTON_NEGATIVE).performClick() }
+            act { it.keepsScreenOn shouldBe false }
+        }
+
+    private val BatchPreviewActivity.keepsScreenOn: Boolean get() = layout.keepScreenOn
+
+    @Test
     fun `the dialog follows the progress`() {
         (packageLookup as FakePackageLookup).applicationInfos["com.c"] = app("com.c")
         withPage("com.a", "com.b", "com.c") {

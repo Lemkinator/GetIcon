@@ -188,6 +188,7 @@ class BatchPreviewActivity : AbsFloatingScrollActivity() {
     }
 
     private fun renderProgress(export: IconsExport) {
+        binding.root.keepScreenOn = export is IconsExport.Running
         if (export is IconsExport.Running) showProgress(export) else dismissProgress()
     }
 
