@@ -31,7 +31,7 @@ An app to extract and save app icons.
 
 <img loading="lazy" src="app/src/test/screenshots/main_default_dark.png" height="350" alt="App list"/>
 <img loading="lazy" src="app/src/test/screenshots/icon_default_dark.png" height="350" alt="Icon preview masked"/>
-<img loading="lazy" src="app/src/test/screenshots/icon_mask_disabled_dark.png" height="350" alt="Icon preview unmasked"/>
+<img loading="lazy" src="app/src/test/screenshots/icon_shape_square_dark.png" height="350" alt="Icon preview square"/>
 <img loading="lazy" src="app/src/test/screenshots/icon_color_enabled_dark.png" height="350" alt="Icon preview custom color"/>
 <img loading="lazy" src="app/src/test/screenshots/settings_default_dark.png" height="350" alt="Settings"/>
 
