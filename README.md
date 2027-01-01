@@ -41,11 +41,11 @@ See, style and save the icon of any app, in One UI style.
 - **Compare** the original icon with the one of your home screen.
 - **Style** it: shape, size and your own colors.
 - **Save, copy or share** the icon as a picture.
-- **Take many at once**: select several apps and save their icons in one file.
+- **Take many at once**: select several apps and save their icons in one ZIP file.
 
 English and German, for phone and tablet.
 
-To list your apps, Android asks for the right to see all installed apps. The icons are made on the phone.
+To list your apps, the app uses the Android permission to see all installed apps. The icons are made on the phone.
 
 ## Report a problem
 
