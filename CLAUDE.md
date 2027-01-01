@@ -57,6 +57,10 @@ Read the delta between `startupBaselineProfile` and `startupNoCompilation` (same
 cancels) — that delta is what the profile is worth. Don't chase absolute ms, don't gate on them,
 don't store history.
 
+## README
+
+If a change makes a statement in `README.md` wrong or adds a main feature, update the README in the same branch.
+
 ## Release Notes
 
 `release-notes/<versionName>/whatsnew-<language>` (`en-US`, `de-DE`, `es-ES`; UTF-8, up to 500 characters) is the Play "What's new"
