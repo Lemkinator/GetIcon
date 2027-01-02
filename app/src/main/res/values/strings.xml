@@ -47,9 +47,11 @@
     </plurals>
 
     <string name="color">Color</string>
+    <string name="icon_sources">Icons of the app</string>
     <string name="icon_source_original">Original</string>
     <string name="icon_source_home_screen">Home screen</string>
     <string name="icon_source_round">Round</string>
+    <string name="icon_source_current">Current</string>
     <string name="icon_source_alternative">Icon %1$d</string>
     <string name="shape">Shape</string>
     <string name="shape_phone">Phone shape</string>

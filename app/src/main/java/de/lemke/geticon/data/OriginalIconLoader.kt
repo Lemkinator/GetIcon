@@ -59,8 +59,51 @@ internal class ManifestIcons(
     val application: IconIds,
     val launcher: Map<String?, IconIds>,
 ) {
+    /** The different icons of the entries with their numbers from 1, in the order of the manifest. */
+    val numbers: Map<Int, Int> =
+        launcher.values
+            .map { it.icon }
+            .distinct()
+            .withIndex()
+            .associate { (index, id) -> id to index + 1 }
+
     /** The icons of the entry that opens [activityName], or those of the app if it has no such entry. */
     fun of(activityName: String): IconIds = launcher[activityName] ?: application
+}
+
+/** Collects the icons of the launcher entries in the order of the manifest, in which an alias comes after its target. */
+internal class LauncherIcons(
+    private val packageName: String,
+    private val application: IconIds,
+) {
+    private val components = mutableMapOf<String?, IconIds>()
+    private val launcher = mutableMapOf<String?, IconIds>()
+    private var lastName: String? = null
+
+    val icons: Map<String?, IconIds> get() = launcher
+
+    /** Adds an activity, or an alias with its [target]. Without an own icon it has that of its target, or else that of the app. */
+    fun addComponent(
+        name: String?,
+        target: String?,
+        icons: IconIds,
+    ) {
+        lastName = fullNameOf(name)
+        components[lastName] = if (icons.icon != 0) icons else components[fullNameOf(target)] ?: application
+    }
+
+    /** Marks the last component as an entry of the app list. */
+    fun markLauncher() {
+        launcher[lastName] = components.getValue(lastName)
+    }
+
+    private fun fullNameOf(name: String?): String? =
+        when {
+            name == null -> null
+            name.startsWith('.') -> packageName + name
+            '.' !in name -> "$packageName.$name"
+            else -> name
+        }
 }
 
 /** The original icons of an app, which [loadIcon] takes from its resources. */
@@ -148,27 +191,30 @@ class OriginalIconLoader @Inject constructor(
         if (manifest.getAttributeValue(null, "package") != packageName) return null
         manifest.skipTo("application")
         val application = manifest.iconIds(this)
-        val launcher = mutableMapOf<String?, IconIds>()
-        var activityName: String? = null
-        var activityIcons = application
+        val launcher = LauncherIcons(packageName, application)
         while (manifest.next() != XmlPullParser.END_DOCUMENT) {
             if (manifest.eventType != XmlPullParser.START_TAG) continue
             val tag = manifest.name
             if (tag == "activity" || tag == "activity-alias") {
-                activityName = manifest.nameAttribute(this)
-                activityIcons = manifest.iconIds(this).takeIf { it.icon != 0 } ?: application
-            } else if (tag == "category" && manifest.nameAttribute(this) == Intent.CATEGORY_LAUNCHER) {
-                launcher[activityName] = activityIcons
+                launcher.addComponent(
+                    name = manifest.text(this, android.R.attr.name),
+                    target = manifest.text(this, android.R.attr.targetActivity),
+                    icons = manifest.iconIds(this),
+                )
+            } else if (tag == "category" && manifest.text(this, android.R.attr.name) == Intent.CATEGORY_LAUNCHER) {
+                launcher.markLauncher()
             }
         }
-        return ManifestIcons(application, launcher)
+        return ManifestIcons(application, launcher.icons)
     }
 
     private fun XmlResourceParser.iconIds(resources: Resources) =
         IconIds(resourceId(resources, android.R.attr.icon), resourceId(resources, android.R.attr.roundIcon))
 
-    private fun XmlResourceParser.nameAttribute(resources: Resources): String? =
-        resources.obtainAttributes(this, intArrayOf(android.R.attr.name)).use { it.getString(0) }
+    private fun XmlResourceParser.text(
+        resources: Resources,
+        attribute: Int,
+    ): String? = resources.obtainAttributes(this, intArrayOf(attribute)).use { it.getString(0) }
 
     private fun Resources.themedLayerOf(iconId: Int): Drawable? =
         runCatching {

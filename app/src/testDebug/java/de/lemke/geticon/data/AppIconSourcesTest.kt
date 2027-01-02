@@ -20,9 +20,12 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.lemke.geticon.R
@@ -34,9 +37,11 @@ import de.lemke.geticon.domain.model.IconSource.Original
 import de.lemke.geticon.domain.model.IconSource.Round
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import java.io.File
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -46,8 +51,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The debug app has five entries: its own, two with the same blue picture, of which one has a round icon, one with a broken icon and
- * the one of LeakCanary.
+ * The debug app has six entries: its own, two with the same blue picture, of which one has a round icon, one with a broken icon, one
+ * with a copy of the original icon and the one of LeakCanary.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [36])
@@ -71,65 +76,77 @@ class AppIconSourcesTest {
 
     private fun original(iconId: Int): Drawable = checkNotNull(context.getDrawable(iconId))
 
+    private suspend fun AppIcon.different(): List<IconSource> = pictures(SMALL_SIZE).toList().map { it.first }
+
+    private fun entry(activityName: String) = IconSource.Current(numberOf(activityName))
+
+    private fun numberOf(activityName: String): Int {
+        val ids = OriginalIconLoader(context).open(app).ids
+        return ids.numbers.getValue(ids.of(activityName).icon)
+    }
+
     @Test
-    fun startsWithTheIconOfTheEntryThatTheAppListShows() =
+    fun startsWithTheSharpIconOfTheEntry() =
         runTest {
             showOnPhone(ENTRY, original(R.drawable.test_icon_themed_reference))
             val icon = renderer.load(app, ENTRY)
-            icon.sources.filterNot { it is Alternative } shouldBe listOf(HomeScreen, Original, Round)
-            icon.centerColor(HomeScreen) shouldBe BLUE
+            icon.sources.first() shouldBe entry(ENTRY)
+            icon.centerColor(entry(ENTRY)) shouldBe BLUE
+            icon.different().filterNot { it is Alternative } shouldBe listOf(entry(ENTRY), Original, Round)
             icon.render(Original, style).sameAs(renderer.load(app, "").render(Original, style)) shouldBe true
-            icon.sharpUpTo(HomeScreen, style) shouldBe null
+        }
+
+    @Test
+    fun startsWithTheOriginalWhenOnlyThePhoneShowsAnotherPicture() =
+        runTest {
+            showOnPhone(MAIN_ENTRY, ColorDrawable(Color.GREEN))
+            val icon = renderer.load(app, MAIN_ENTRY)
+            icon.different().take(2) shouldBe listOf(Original, HomeScreen)
+            icon.centerColor(HomeScreen) shouldBe Color.GREEN
+        }
+
+    @Test
+    fun namesTheIconOfTheEntryApartFromThePictureOfATheme() =
+        runTest {
+            showOnPhone(ENTRY, ColorDrawable(Color.GREEN))
+            val icon = renderer.load(app, ENTRY)
+            icon.different().filterNot { it is Alternative } shouldBe listOf(entry(ENTRY), Original, Round, HomeScreen)
+            icon.centerColor(entry(ENTRY)) shouldBe BLUE
+            icon.centerColor(HomeScreen) shouldBe Color.GREEN
+        }
+
+    @Test
+    fun keepsTheSharpRoundIconOnAPhoneWithRoundIcons() =
+        runTest {
+            showOnPhone(ENTRY, original(R.drawable.test_icon_centered_bitmap))
+            val icon = renderer.load(app, ENTRY)
+            icon.different().filterNot { it is Alternative } shouldBe listOf(entry(ENTRY), Original, Round)
+            icon.render(Round, style).getPixel(1, SIZE / 2) shouldBe Color.WHITE
         }
 
     @Test
     fun offersTheOtherEntriesWithoutThoseThatLookTheSame() =
         runTest {
             val icon = renderer.load(app, MAIN_ENTRY)
-            icon.sources shouldBe ALL_ENTRIES
-            val pictures = icon.pictures(SMALL_SIZE)
+            val pictures = icon.pictures(SMALL_SIZE).toList()
+            icon.hasSeveral() shouldBe true
             pictures.size shouldBe DIFFERENT_PICTURES
-            pictures.keys.first() shouldBe Original
-            pictures.values.map { it.width } shouldBe List(DIFFERENT_PICTURES) { SMALL_SIZE }
-            pictures.values.map { it.centerPixel() }.count { it == BLUE } shouldBe 1
-            val blue = pictures.entries.single { it.value.centerPixel() == BLUE }.key
-            val other = pictures.keys.last { it != blue }
+            pictures.first().first shouldBe Original
+            pictures.map { it.second.width } shouldBe List(DIFFERENT_PICTURES) { SMALL_SIZE }
+            val blue = pictures.single { it.second.centerPixel() == BLUE }.first
+            val other = pictures.last { it.first != blue }.first
             icon.centerColor(blue) shouldBe BLUE
             icon.centerColor(blue) shouldBe BLUE
             icon.centerColor(other) shouldNotBe BLUE
         }
 
     @Test
-    fun showsTheIconOfThePhoneWhenTheAppDoesNotHoldItAndStillOffersThatOfTheEntry() =
+    fun loadsOnlyTheIconOfTheEntryForSeveralApps() =
         runTest {
-            showOnPhone(ENTRY, ColorDrawable(Color.GREEN))
-            val icon = renderer.load(app, ENTRY)
-            icon.sources.filterNot { it is Alternative } shouldBe listOf(HomeScreen, Original, Round)
-            icon.centerColor(HomeScreen) shouldBe Color.GREEN
-            icon
-                .pictures(SMALL_SIZE)
-                .values
-                .map { it.centerPixel() }
-                .count { it == BLUE } shouldBe 1
-        }
-
-    @Test
-    fun takesTheRoundIconInItsBestQualityWhenThePhoneShowsRoundIcons() =
-        runTest {
-            showOnPhone(ENTRY, original(R.drawable.test_icon_centered_bitmap))
-            val icon = renderer.load(app, ENTRY)
-            icon.sources.take(2) shouldBe listOf(HomeScreen, Original)
-            icon.sources.none { it == Round } shouldBe true
-            icon.render(HomeScreen, style).getPixel(1, SIZE / 2) shouldBe Color.WHITE
-        }
-
-    @Test
-    fun loadsOnlyTheIconOfTheAppListForSeveralApps() =
-        runTest {
-            showOnPhone(ENTRY, original(R.drawable.test_icon_themed_reference))
             val icon = renderer.load(app, ENTRY, withOthers = false)
-            icon.sources shouldBe listOf(HomeScreen)
-            icon.centerColor(HomeScreen) shouldBe BLUE
+            icon.sources shouldBe listOf(entry(ENTRY))
+            icon.hasSeveral() shouldBe false
+            icon.centerColor(entry(ENTRY)) shouldBe BLUE
         }
 
     @Test
@@ -141,27 +158,81 @@ class AppIconSourcesTest {
                     sourceDir = apk.path
                     publicSourceDir = apk.path
                 }
-            renderer.load(imported, "").sources shouldBe ALL_ENTRIES
+            val icon = renderer.load(imported, "")
+            icon.sources.first() shouldBe Original
+            icon.sources.drop(1).all { it is Alternative } shouldBe true
+            icon.sources shouldContain Alternative(numberOf(ENTRY))
         }
 
     @Test
-    fun leavesOutAnEntryWhoseIconDoesNotLoad() =
+    fun startsWithTheOriginalForAnEntryWithABrokenIcon() =
         runTest {
-            val original = FlatArtwork(ColorDrawable(Color.RED))
-            val alternatives = mapOf<IconSource, () -> IconArtwork?>(Alternative(1) to { null })
-            val icon = DefaultAppIcon(mapOf(Original to original), SIZE, isPlaceholder = false, UnconfinedTestDispatcher(), alternatives)
-            icon.pictures(SMALL_SIZE).keys shouldBe setOf(Original)
+            val icon = renderer.load(app, BROKEN_ENTRY)
+            icon.sources.first() shouldBe Original
+            icon.render(Original, style).sameAs(renderer.load(app, "").render(Original, style)) shouldBe true
+        }
+
+    @Test
+    fun namesAnEntryWithACopyOfTheOriginalAsTheOriginal() =
+        runTest {
+            val icon = renderer.load(app, COPY_ENTRY)
+            icon.sources.first() shouldBe Original
+        }
+
+    @Test
+    fun keepsAnIconThatDiffersFromAnotherOriginalOneByASmallBadge() =
+        runTest {
+            val plain = FlatArtwork(ColorDrawable(Color.RED))
+            val badged = { FlatArtwork(LayerDrawable(arrayOf(ColorDrawable(Color.RED), badge()))) }
+            iconOf(plain, Alternative(1) to badged).different() shouldBe listOf(Original, Alternative(1))
+            iconOf(plain, HomeScreen to badged).different() shouldBe listOf(Original)
+            iconOf(plain, HomeScreen to { FlatArtwork(ColorDrawable(Color.BLUE)) }, Alternative(1) to badged).different() shouldBe
+                listOf(Original, HomeScreen, Alternative(1))
+        }
+
+    /** A white square over about 2 % of the icon. */
+    private fun badge() = InsetDrawable(ColorDrawable(Color.WHITE), BADGE_START, BADGE_START, BADGE_END, BADGE_END)
+
+    @Test
+    fun skipsAnIconThatDoesNotLoadOrDraw() =
+        runTest {
+            val icon =
+                iconOf(
+                    FlatArtwork(ColorDrawable(Color.RED)),
+                    Alternative(1) to { null },
+                    Alternative(2) to { FlatArtwork(FailingDrawable(largestSide = 0)) },
+                    Alternative(3) to { FlatArtwork(FailingDrawable(largestSide = LARGE_SIZE - 1)) },
+                    LAST to { FlatArtwork(ColorDrawable(Color.BLUE)) },
+                )
+            icon.pictures(LARGE_SIZE).toList().map { it.first } shouldBe listOf(Original, LAST)
             shouldThrow<IllegalStateException> { icon.render(Alternative(1), style) }
         }
 
+    private fun iconOf(
+        original: IconArtwork,
+        vararg others: Pair<IconSource, () -> IconArtwork?>,
+    ) = DefaultAppIcon(Original to original, SIZE, isPlaceholder = false, UnconfinedTestDispatcher(), mapOf(*others))
+
+    /** Runs out of memory on a canvas that is wider than [largestSide]. */
+    private class FailingDrawable(private val largestSide: Int) : ColorDrawable(Color.GREEN) {
+        override fun draw(canvas: Canvas) {
+            if (canvas.width > largestSide) throw OutOfMemoryError("test")
+            super.draw(canvas)
+        }
+    }
+
     private companion object {
-        const val SWITCHED_OFF_ENTRIES = 4
         const val DIFFERENT_PICTURES = 3
         const val SIZE = 64
+        val LAST = Alternative(number = 4)
         const val SMALL_SIZE = 48
-        val ALL_ENTRIES = listOf(Original) + List(SWITCHED_OFF_ENTRIES) { Alternative(it + 1) }
+        const val LARGE_SIZE = 512
+        const val BADGE_START = 0.2f
+        const val BADGE_END = 0.66f
         const val MAIN_ENTRY = "de.lemke.geticon.ui.MainActivity"
         const val BLUE = 0xFF0099CC.toInt()
         const val ENTRY = "de.lemke.geticon.TestEntry"
+        const val BROKEN_ENTRY = "de.lemke.geticon.TestEntryWithABrokenIcon"
+        const val COPY_ENTRY = "de.lemke.geticon.TestEntryWithACopyOfTheOriginal"
     }
 }

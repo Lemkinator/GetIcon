@@ -129,18 +129,15 @@ internal class DrawnIconRenderer : IconRenderer {
         val original = AdaptiveIconDrawable(Color.RED.toDrawable(), ring(ground = Color.TRANSPARENT, mark = Color.WHITE))
         val homeScreen = AdaptiveIconDrawable(Color.WHITE.toDrawable(), ring(ground = Color.TRANSPARENT, mark = Color.BLUE))
         val themedLayer = ring(ground = Color.BLACK, mark = Color.TRANSPARENT)
-        val artworks =
-            mapOf(
-                IconSource.Original to layeredArtworkOf(original, themedLayer, DENSITY),
-                IconSource.HomeScreen to layeredArtworkOf(homeScreen, themedLayer, DENSITY),
-            )
+        val default = IconSource.Original to layeredArtworkOf(original, themedLayer, DENSITY)
+        val others = mapOf<IconSource, () -> IconArtwork?>(IconSource.HomeScreen to { layeredArtworkOf(homeScreen, themedLayer, DENSITY) })
         val alternatives: Map<IconSource, () -> IconArtwork?> =
             (1..ALTERNATIVES).associate { number ->
                 val color = Color.HSVToColor(floatArrayOf(number * HUE_STEP, 1f, 0.6f))
                 val drawable = AdaptiveIconDrawable(color.toDrawable(), ring(ground = Color.TRANSPARENT, mark = Color.WHITE))
                 IconSource.Alternative(number) to { layeredArtworkOf(drawable, themedLayer, DENSITY) }
             }
-        return DefaultAppIcon(artworks, PREVIEW_SIZE, isPlaceholder = false, Dispatchers.Main, alternatives)
+        return DefaultAppIcon(default, PREVIEW_SIZE, isPlaceholder = false, Dispatchers.Main, others + alternatives)
     }
 
     private fun ring(

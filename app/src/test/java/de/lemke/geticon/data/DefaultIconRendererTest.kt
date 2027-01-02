@@ -64,6 +64,7 @@ import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -179,7 +180,7 @@ class DefaultIconRendererTest {
     fun `offers the home screen icon only when it looks different`() {
         load(installedApp()).mainSources shouldBe listOf(Original)
         val icon = load(installedApp { AdaptiveIconDrawable(ColorDrawable(Color.RED), null) })
-        icon.mainSources shouldBe listOf(HomeScreen, Original)
+        icon.mainSources shouldBe listOf(Original, HomeScreen)
         runBlocking {
             icon.preview(HomeScreen, plain()).centerPixel() shouldBe Color.RED
             icon.render(HomeScreen, plain()).centerPixel() shouldBe Color.RED
@@ -204,9 +205,9 @@ class DefaultIconRendererTest {
         }
         for (applicationInfo in listOf(layered, flat)) {
             val both = load(applicationInfo)
-            both.mainSources shouldBe listOf(HomeScreen, Original)
+            both.mainSources shouldBe listOf(Original, HomeScreen)
             val shown = runBlocking { renderer.load(applicationInfo, activityName = "", withOthers = false) }
-            shown.sources shouldBe listOf(HomeScreen)
+            shown.sources shouldBe listOf(Original)
             for (style in listOf(plain(size = 1024), tinted().copy(size = 1024))) {
                 withClue("${applicationInfo.packageName} $style") { shown.png(style).contentEquals(both.png(style)) shouldBe true }
             }
@@ -215,14 +216,8 @@ class DefaultIconRendererTest {
 
     private fun AppIcon.png(style: IconStyle): ByteArray =
         ByteArrayOutputStream()
-            .also {
-                runBlocking {
-                    render(
-                        HomeScreen,
-                        style,
-                    )
-                }.compress(Bitmap.CompressFormat.PNG, 100, it)
-            }.toByteArray()
+            .also { runBlocking { render(Original, style) }.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            .toByteArray()
 
     @Test
     fun `an icon on a white or a black ground differs from the same icon on none`() {
@@ -230,8 +225,8 @@ class DefaultIconRendererTest {
         for (ground in listOf(Color.WHITE, Color.BLACK)) {
             withClue(Integer.toHexString(ground)) {
                 val grounded = FlatArtwork(flatIcon(ColorDrawable(ground), mark))
-                grounded.differsFrom(FlatArtwork(flatIcon(mark))) shouldBe true
-                grounded.differsFrom(FlatArtwork(flatIcon(ColorDrawable(ground), mark))) shouldBe false
+                grounded.differsFrom(FlatArtwork(flatIcon(mark)), OTHER_DENSITY_SHARE) shouldBe true
+                grounded.differsFrom(FlatArtwork(flatIcon(ColorDrawable(ground), mark)), OTHER_DENSITY_SHARE) shouldBe false
             }
         }
     }
@@ -240,7 +235,7 @@ class DefaultIconRendererTest {
     fun `an icon with soft edges does not differ from its picture for another density`() {
         for (color in listOf(Color.WHITE, Color.BLACK, Color.RED)) {
             withClue(Integer.toHexString(color)) {
-                FlatArtwork(softDisc(192, color)).differsFrom(FlatArtwork(softDisc(72, color))) shouldBe false
+                FlatArtwork(softDisc(192, color)).differsFrom(FlatArtwork(softDisc(72, color)), OTHER_DENSITY_SHARE) shouldBe false
             }
         }
     }
@@ -774,8 +769,9 @@ class DefaultIconRendererTest {
 
     private fun OriginalIcons.applicationIcon(): Drawable? = load(ids.application.icon)?.drawable
 
-    /** The icons without those of other entries, which only the debug app has. */
-    private val AppIcon.mainSources get() = sources.filterNot { it is IconSource.Alternative }
+    /** The different icons without those of other entries, which only the debug app has. */
+    private val AppIcon.mainSources
+        get() = runBlocking { pictures(size = 48).toList() }.map { it.first }.filterNot { it is IconSource.Alternative }
 
     private fun AppIcon.looksNow(
         source: IconSource,

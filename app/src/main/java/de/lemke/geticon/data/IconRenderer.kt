@@ -42,8 +42,8 @@ interface IconRenderer {
     fun label(applicationInfo: ApplicationInfo): String
 
     /**
-     * Loads the icons of [applicationInfo], falling back to a generic file picture. The first one is the icon that the app list shows
-     * for [activityName], which is empty for an APK file. Without [withOthers] it loads only that one.
+     * Loads the icons of [applicationInfo], falling back to a generic file picture. The default one is the original icon of the entry
+     * [activityName] of the app list, which is empty for an APK file. Without [withOthers] it has only that one.
      */
     suspend fun load(
         applicationInfo: ApplicationInfo,
@@ -70,50 +70,58 @@ class DefaultIconRenderer @Inject constructor(
         withContext(dispatcher) {
             val density = context.resources.displayMetrics.density
             val previewSize = (MAX_PREVIEW_DP * density).roundToInt().coerceAtMost(MAX_PREVIEW_PX)
-            val originals = Originals(originalIconLoader.open(applicationInfo))
-            val shown = shownIcon(originals, applicationInfo, activityName, density)
-            if (shown == null) {
-                DefaultAppIcon(mapOf(IconSource.Original to artworkOf(placeholder(density))), previewSize, isPlaceholder = true, dispatcher)
+            val originals = originalIconLoader.open(applicationInfo)
+            val loadPhoneArtwork = { loadPhoneIcon(applicationInfo, activityName, density)?.let(::artworkOf) }
+            val default = defaultIcon(originals, activityName) ?: loadPhoneArtwork()?.let { IconSource.Original to it }
+            if (default == null) {
+                DefaultAppIcon(IconSource.Original to artworkOf(placeholder(density)), previewSize, isPlaceholder = true, dispatcher)
             } else {
-                val application = originals.load(originals.ids.application.icon)
-                val isOriginal = application == null || !shown.differsFrom(application)
-                val icons = linkedMapOf((if (isOriginal) IconSource.Original else IconSource.HomeScreen) to shown)
-                val alternatives = if (withOthers) icons.addOthers(originals, activityName) else emptyMap()
-                DefaultAppIcon(icons.mapValues { it.value.artwork }, previewSize, isPlaceholder = false, dispatcher, alternatives)
+                val phoneArtwork = loadPhoneArtwork.takeUnless { isImported(applicationInfo) }
+                val others = if (withOthers) otherIcons(originals, activityName, default.first, phoneArtwork) else emptyMap()
+                DefaultAppIcon(default, previewSize, isPlaceholder = false, dispatcher, others)
             }
         }
 
-    /**
-     * The icon of the app list in its best quality: the original one that looks the same, else the one of the phone. The phone can show
-     * a round icon, one of a theme or a live one. It shows none for an imported APK.
-     */
-    private fun shownIcon(
-        originals: Originals,
-        applicationInfo: ApplicationInfo,
+    /** The original icon of the entry [activityName], named as the original of the app if it looks like that one. */
+    private fun defaultIcon(
+        originals: OriginalIcons,
         activityName: String,
-        density: Float,
-    ): Candidate? {
-        val isImported = applicationInfo.sourceDir?.let { apkImporter.isCached(File(it)) } == true
-        val phoneIcon by lazy { loadPhoneIcon(applicationInfo, activityName, density)?.let { Candidate(NO_ID, artworkOf(it)) } }
-        val ids = originals.ids.of(activityName)
-        return sequenceOf(ids.icon, ids.round)
-            .mapNotNull(originals::load)
-            .firstOrNull { isImported || phoneIcon?.differsFrom(it) != true } ?: phoneIcon
+    ): Pair<IconSource, IconArtwork>? {
+        val entry = originals.ids.of(activityName).icon
+        val application = originals.ids.application.icon
+        val original = originals.load(application)?.let(::artworkOf)
+        val current = if (entry == application) null else originals.load(entry)?.let(::artworkOf)
+        val isOwn = current != null && listOfNotNull(original).all { current.differsFrom(it, SAME_DENSITY_SHARE) }
+        return if (isOwn) {
+            IconSource.Current(originals.ids.numbers.getValue(entry)) to current
+        } else {
+            original?.let { IconSource.Original to it }
+        }
     }
 
-    /** Adds the original and the round icon where they differ, and returns the icons of the other entries of the app, not compared yet. */
-    private fun MutableMap<IconSource, Candidate>.addOthers(
-        originals: Originals,
+    /** The round icon stands before the one of the phone, which looks the same on phones with round icons, but is less sharp. */
+    private fun otherIcons(
+        originals: OriginalIcons,
         activityName: String,
+        default: IconSource,
+        loadPhoneArtwork: (() -> IconArtwork?)?,
     ): Map<IconSource, () -> IconArtwork?> {
-        val application = originals.ids.application.icon
-        val round = originals.ids.of(activityName).round
-        for ((source, id) in listOf(IconSource.Original to application, IconSource.Round to round)) {
-            val candidate = originals.load(id) ?: continue
-            if (values.all(candidate::differsFrom)) put(source, candidate)
+        val ids = originals.ids
+        val entry = ids.of(activityName)
+        val load = { id: Int -> originals.load(id)?.let(::artworkOf) }
+        return buildMap {
+            if (default != IconSource.Original) this[IconSource.Original] = { load(ids.application.icon) }
+            if (entry.round != 0) this[IconSource.Round] = { load(entry.round) }
+            if (loadPhoneArtwork != null) this[IconSource.HomeScreen] = loadPhoneArtwork
+            for ((id, number) in ids.numbers - setOf(entry.icon, ids.application.icon, entry.round)) {
+                this[IconSource.Alternative(number)] = { load(id) }
+            }
         }
-        return originals.alternatives(except = values.map { it.id } + application + round)
     }
+
+    /** The phone shows no icon for an imported APK. */
+    private fun isImported(applicationInfo: ApplicationInfo): Boolean =
+        applicationInfo.sourceDir?.let { apkImporter.isCached(File(it)) } == true
 
     private fun artworkOf(icon: LoadedIcon): IconArtwork =
         when (val drawable = icon.drawable.mutate()) {
@@ -147,38 +155,7 @@ class DefaultIconRenderer @Inject constructor(
         }
     }
 
-    /** An icon of the app with its resource [id], or [NO_ID] for the icon of the phone. */
-    private class Candidate(
-        val id: Int,
-        val artwork: IconArtwork,
-    ) {
-        private val picture by lazy { ComparedPicture(artwork) }
-
-        fun differsFrom(other: Candidate): Boolean = picture.differsFrom(other.picture)
-    }
-
-    /** The original icons of an app, each loaded once, except for the alternatives. */
-    private inner class Originals(
-        private val icons: OriginalIcons,
-    ) {
-        private val loaded = mutableMapOf<Int, Candidate?>()
-
-        val ids: ManifestIcons get() = icons.ids
-
-        fun load(id: Int): Candidate? = loaded.getOrPut(id) { icons.load(id)?.let { Candidate(id, artworkOf(it)) } }
-
-        /** The icons of the other entries of the app, numbered in the order of the manifest. */
-        fun alternatives(except: List<Int>): Map<IconSource, () -> IconArtwork?> =
-            (
-                ids.launcher.values
-                    .map { it.icon }
-                    .distinct() - except.toSet()
-            ).withIndex()
-                .associate { (index, id) -> IconSource.Alternative(index + 1) to { icons.load(id)?.let(::artworkOf) } }
-    }
-
     private companion object {
-        const val NO_ID = 0
         const val MAX_PREVIEW_DP = 276
         const val MAX_PREVIEW_PX = 768
     }

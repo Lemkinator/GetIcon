@@ -112,6 +112,7 @@ import java.io.File
 import java.io.IOException
 import java.time.Duration
 import javax.inject.Inject
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -1195,36 +1196,80 @@ class IconActivityTest {
     }
 
     @Test
-    fun sources_ofAnAppWithManyIcons_haveNamesAndScrollToTheChosenOne() {
-        val sources = listOf(IconSource.HomeScreen, IconSource.Original, IconSource.Round) + List(40) { IconSource.Alternative(it + 1) }
-        appIcon.sources = sources
+    fun sources_ofAnAppWithManyIcons_haveNamesAndShowTheChosenOneInTheMiddle() {
+        appIcon.sources =
+            listOf(IconSource.Current(2), IconSource.Original, IconSource.Round) + List(40) { IconSource.Alternative(it + 3) }
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.sourceNames().take(4) shouldBe listOf("Home screen", "Original", "Round", "Icon 1")
-                activity.sources().scrollToPosition(42)
+                activity.sourceNames().take(4) shouldBe listOf("Current", "Original", "Round", "Icon 1")
+                activity.sources().scrollToPosition(20)
             }
             idleMainLooper()
-            scenario.onActivity { it.source("Icon 40").performClick() }
+            scenario.onActivity { it.source("Icon 18").performClick() }
             idleMainLooper()
+            scenario.onActivity { it.assertInTheMiddle("Icon 18") }
             scenario.recreate()
             idleMainLooper()
-            scenario.onActivity { it.selectedSources() shouldBe listOf("Icon 40") }
+            scenario.onActivity { activity ->
+                activity.selectedSources() shouldBe listOf("Icon 18")
+                activity.assertInTheMiddle("Icon 18")
+            }
         }
     }
 
+    private fun IconActivity.assertInTheMiddle(name: String) {
+        val cell = source(name)
+        abs((cell.left + cell.right - sources().width) / 2) shouldBeLessThanOrEqual 1
+    }
+
     @Test
-    fun sources_notDrawnYet_takeNoTap() {
+    fun sources_appearWithoutMovingThePicture() {
         appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
         appIcon.picturesGate = CompletableDeferred()
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
+            var before = Rect()
             scenario.onActivity { activity ->
-                activity.source("Home screen").isEnabled shouldBe false
+                activity.sourceNames() shouldBe listOf("Original")
+                before = activity.findViewById<View>(R.id.icon).boundsInWindow()
                 appIcon.picturesGate?.complete(Unit)
             }
             idleMainLooper()
-            scenario.onActivity { it.source("Home screen").isEnabled shouldBe true }
+            scenario.onActivity { activity ->
+                activity.sourceNames() shouldBe listOf("Original", "Home screen")
+                activity.findViewById<View>(R.id.icon).boundsInWindow() shouldBe before
+            }
+        }
+    }
+
+    @Test
+    fun sources_restoredChoice_isShownInTheMiddleOnceItIsDrawn() {
+        appIcon.sources = listOf(IconSource.Original) + List(20) { IconSource.Alternative(it + 1) }
+        appIcon.picturesGate = CompletableDeferred()
+        ActivityScenario.launch<IconActivity>(appInfoIntent().putExtra("source", IconSource.Alternative(10).key)).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.selectedSources() shouldBe emptyList()
+                appIcon.picturesGate?.complete(Unit)
+            }
+            idleMainLooper()
+            scenario.onActivity { it.assertInTheMiddle("Icon 10") }
+        }
+    }
+
+    @Test
+    fun sources_areRadioButtonsInANamedRow() {
+        appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sources().contentDescription shouldBe "Icons of the app"
+                val nodes = listOf("Original", "Home screen").map { activity.source(it).createAccessibilityNodeInfo() }
+                nodes.map { it.className } shouldBe List(2) { "android.widget.RadioButton" }
+                nodes.map { it.isCheckable } shouldBe listOf(true, true)
+                nodes.map { it.isChecked } shouldBe listOf(true, false)
+            }
         }
     }
 

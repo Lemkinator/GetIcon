@@ -38,7 +38,7 @@ sealed interface IconSource {
         override val key = "original"
     }
 
-    /** The icon that the app list shows, where it is not the original one: the app or a theme can replace it. */
+    /** The icon as the phone shows it, where no icon of the app looks like it: a theme can replace it, and it can be a live one. */
     data object HomeScreen : IconSource {
         override val key = "home"
     }
@@ -48,7 +48,12 @@ sealed interface IconSource {
         override val key = "round"
     }
 
-    /** An icon that the user can choose in the app itself, the [number]th one from 1. */
+    /** The icon of the entry that the app list shows, where it is not the original one. It is the [number]th one of all entries. */
+    data class Current(val number: Int) : IconSource {
+        override val key = "icon$number"
+    }
+
+    /** The icon of another entry, which the user can choose in the app itself. It is the [number]th one of all entries. */
     data class Alternative(val number: Int) : IconSource {
         override val key = "icon$number"
     }

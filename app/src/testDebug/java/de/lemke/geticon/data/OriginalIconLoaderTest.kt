@@ -72,6 +72,28 @@ class OriginalIconLoaderTest {
     }
 
     @Test
+    fun completesShortNamesLikeThePhone() {
+        val icons = LauncherIcons("com.example", APP_ICONS)
+        for (name in listOf(".Main", "Short", "com.other.Main", null)) {
+            icons.addComponent(name, target = null, ENTRY_ICONS)
+            icons.markLauncher()
+        }
+        icons.icons.keys shouldBe setOf("com.example.Main", "com.example.Short", "com.other.Main", null)
+    }
+
+    @Test
+    fun givesAnAliasWithoutIconThatOfItsTarget() {
+        val icons = LauncherIcons("com.example", APP_ICONS)
+        icons.addComponent(".Main", target = null, ENTRY_ICONS)
+        icons.addComponent(".Plain", target = null, IconIds(icon = 0, round = 0))
+        for ((name, target) in listOf(".Alias" to "com.example.Main", ".PlainAlias" to ".Plain")) {
+            icons.addComponent(name, target, IconIds(icon = 0, round = 0))
+            icons.markLauncher()
+        }
+        icons.icons shouldBe mapOf("com.example.Alias" to ENTRY_ICONS, "com.example.PlainAlias" to APP_ICONS)
+    }
+
+    @Test
     fun loadsNothingForAnAppWhoseFileIsGone() {
         val gone =
             ApplicationInfo(context.applicationInfo).apply {
@@ -205,6 +227,8 @@ class OriginalIconLoaderTest {
     }
 
     private companion object {
+        val APP_ICONS = IconIds(icon = 1, round = 2)
+        val ENTRY_ICONS = IconIds(icon = 3, round = 4)
         const val SIZE = 100
         const val HIGHEST_DENSITY = 4f
         const val ICON_SIZE = 72

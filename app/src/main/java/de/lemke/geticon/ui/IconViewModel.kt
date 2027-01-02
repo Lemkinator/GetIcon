@@ -85,6 +85,7 @@ data class IconUiState(
     val shapes: List<IconShape> = listOf(IconShape.PHONE),
     val source: IconSource = IconSource.Original,
     val sources: List<SourceChoice> = listOf(SourceChoice(IconSource.Original)),
+    val hasSeveralSources: Boolean = false,
     val styles: List<StyleChoice> = listOf(StyleChoice(IconLook.AUTOMATIC)),
     val isPlaceholder: Boolean = false,
     val sharpUpTo: Int? = null,
@@ -94,8 +95,8 @@ data class IconUiState(
     /** The size above which the icon gets blurry, or null while the chosen size is sharp. */
     val blurryAbove: Int? get() = sharpUpTo?.takeIf { style.size > it }
 
-    /** The row arrives together with the first picture, so that nothing moves later. */
-    val showsSources: Boolean get() = preview != null && sources.size > 1
+    /** The row arrives together with the first picture, so that nothing moves when it gets the other [sources]. */
+    val showsSources: Boolean get() = preview != null && hasSeveralSources
 }
 
 /** Whether the screen must close. The activity shows a [Reason], finishes and then reports it handled. */
@@ -150,18 +151,22 @@ class IconViewModel @Inject constructor(
         }
         return runCatchingContained {
             showStoredSettings(appInfo)
-            renderer.load(appInfo, savedStateHandle.get<String>(IconActivity.KEY_ACTIVITY_NAME).orEmpty())
-        }.onSuccess { icon -> state.update { it.loaded(icon) } }
-            .onFailure { exitWith(IconExit.GenerateFailed) }
-            .getOrNull()
+            val icon = renderer.load(appInfo, savedStateHandle.get<String>(IconActivity.KEY_ACTIVITY_NAME).orEmpty())
+            val hasSeveralSources = icon.hasSeveral()
+            state.update { it.loaded(icon, hasSeveralSources) }
+            icon
+        }.onFailure { exitWith(IconExit.GenerateFailed) }.getOrNull()
     }
 
-    private fun IconUiState.loaded(icon: AppIcon) =
-        copy(
-            isPlaceholder = icon.isPlaceholder,
-            sources = icon.sources.map { SourceChoice(it) },
-            source = icon.sources.find { it.key == savedStateHandle.get<String>(KEY_SOURCE) } ?: icon.sources.first(),
-        )
+    private fun IconUiState.loaded(
+        icon: AppIcon,
+        hasSeveralSources: Boolean,
+    ) = copy(
+        isPlaceholder = icon.isPlaceholder,
+        sources = listOf(SourceChoice(icon.sources.first())),
+        hasSeveralSources = hasSeveralSources,
+        source = icon.sources.find { it.key == savedStateHandle.get<String>(KEY_SOURCE) } ?: icon.sources.first(),
+    )
 
     private fun isDeletedImport(appInfo: ApplicationInfo): Boolean {
         val sourceFile = File(appInfo.sourceDir ?: return false)
@@ -208,19 +213,35 @@ class IconViewModel @Inject constructor(
                     drawnStyle = source to smallStyle
                     state.update { it.copy(styles = drawnChoices) }
                 }
-            }.onFailure { exitWith(IconExit.GenerateFailed) }
+            }.onFailure { if (source == icon.sources.first()) exitWith(IconExit.GenerateFailed) else drop(source, icon) }
         }
     }
 
-    /** Draws the small pictures of several icons after the first large one, and drops the icons that look like another one. */
+    /** Adds the different icons to the row while it draws them, after the first large picture. */
     private suspend fun showSources(icon: AppIcon) {
-        if (icon.sources.size == 1) return
+        if (!state.value.hasSeveralSources) return
         state.first { it.preview != null }
-        runCatchingContained { icon.pictures(SMALL_PICTURE_SIZE) }
-            .onSuccess { pictures ->
-                state.update { it.copy(sources = pictures.map { (source, picture) -> SourceChoice(source, picture) }) }
-            }.onFailure { exitWith(IconExit.GenerateFailed) }
+        runCatchingContained {
+            icon.pictures(SMALL_PICTURE_SIZE).collect { (source, picture) ->
+                state.update { it.copy(sources = it.sources.without(source) + SourceChoice(source, picture)) }
+            }
+        }.onSuccess {
+            state.update { shown -> shown.copy(hasSeveralSources = shown.sources.size > 1) }
+            val chosen = state.value.source
+            if (state.value.sources.none { choice -> choice.source == chosen }) drop(chosen, icon)
+        }.onFailure { exitWith(IconExit.GenerateFailed) }
     }
+
+    /** Takes an icon that fails or looks like another one out of the row and goes back to the default one. */
+    private fun drop(
+        source: IconSource,
+        icon: AppIcon,
+    ) {
+        state.update { it.copy(sources = it.sources.without(source)) }
+        onSourceSelected(icon.sources.first())
+    }
+
+    private fun List<SourceChoice>.without(source: IconSource): List<SourceChoice> = filterNot { it.source == source }
 
     fun onSourceSelected(source: IconSource) {
         savedStateHandle[KEY_SOURCE] = source.key

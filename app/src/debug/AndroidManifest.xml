@@ -56,6 +56,18 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name="de.lemke.geticon.TestEntryWithACopyOfTheOriginal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/test_icon_launcher_copy"
+            android:targetActivity="de.lemke.geticon.ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
     </application>
 
 </manifest>

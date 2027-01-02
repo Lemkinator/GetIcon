@@ -37,7 +37,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 /**
- * The icons of several packages, all in [style]. [activityNames] holds for each package the activity whose icon the app list shows.
+ * The icons of several packages, all in [style]. [activityNames] holds for each package its entry in the app list.
  * A package without an entry in [looks] gets the automatic look.
  */
 data class IconsExportRequest(
@@ -58,7 +58,7 @@ sealed interface IconsExportResult {
 }
 
 /**
- * Exports the icons of several apps as the app list shows them into one document, one export at a time in the whole process.
+ * Exports the original icons of the chosen entries of the app list into one document, one export at a time in the whole process.
  *
  * The settings name the document while it is written, so that [deleteUnfinished] finds it after the process died.
  */

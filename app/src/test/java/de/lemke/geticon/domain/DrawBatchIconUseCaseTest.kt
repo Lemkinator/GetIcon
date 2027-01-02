@@ -46,7 +46,7 @@ class DrawBatchIconUseCaseTest : ShouldSpec(
             icon =
                 FakeAppIcon(picture).apply {
                     looks = bothLooks
-                    sources = listOf(IconSource.HomeScreen)
+                    sources = listOf(IconSource.Current(3))
                 }
             val lookup = FakePackageLookup(ApplicationInfo().apply { packageName = "com.a" })
             renderer = FakeIconRenderer(icon)
@@ -56,7 +56,7 @@ class DrawBatchIconUseCaseTest : ShouldSpec(
         should("draw the icon of the app list in the style and name its looks") {
             drawIcon("com.a", "com.a.Main", style) shouldBe BatchIcon(picture, bothLooks)
             icon.renders shouldBe listOf(style)
-            icon.renderSources shouldBe listOf(IconSource.HomeScreen)
+            icon.renderSources shouldBe listOf(IconSource.Current(3))
             renderer.loadedActivities shouldBe listOf("com.a.Main")
             renderer.loadedWithOthers shouldBe listOf(false)
         }

@@ -67,6 +67,7 @@ class GenerateIconUseCaseTest : ShouldSpec(
 
         should("name the round icon and the other icons of an app at the end of the file name") {
             generateIcon(app, FakeAppIcon(bitmap), IconSource.Round, style).fileName shouldBe "com.example.app_mask_round"
+            generateIcon(app, FakeAppIcon(bitmap), IconSource.Current(12), style).fileName shouldBe "com.example.app_mask_icon12"
             generateIcon(app, FakeAppIcon(bitmap), IconSource.Alternative(12), style).fileName shouldBe "com.example.app_mask_icon12"
         }
 

@@ -27,7 +27,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
-/** The icon that the app list shows for an app. [picture] is null if the icon cannot be drawn. */
+/** The icon of an entry of the app list. [picture] is null if the icon cannot be drawn. */
 data class BatchIcon(
     val picture: Bitmap? = null,
     val looks: List<IconLook> = listOf(IconLook.AUTOMATIC),
@@ -40,7 +40,7 @@ class DrawBatchIconUseCase @Inject constructor(
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
 ) {
     /**
-     * Draws the icon that the app list shows for [activityName] of [packageName] in [style].
+     * Draws the original icon of the entry [activityName] of [packageName] in [style].
      * An icon without colors has only the automatic look.
      */
     suspend operator fun invoke(

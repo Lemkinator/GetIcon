@@ -101,13 +101,13 @@ class ExportIconsUseCaseTest {
         }
 
     @Test
-    fun `saves only the icon that the app list shows`() =
+    fun `saves only the default icon of the chosen entry`() =
         runTest {
-            icon.sources = listOf(IconSource.HomeScreen)
+            icon.sources = listOf(IconSource.Current(3))
             export()
             renderer.loadedActivities shouldBe listOf("com.a.Main", "com.b.Main")
             renderer.loadedWithOthers shouldBe listOf(false, false)
-            archives.entries.getValue(target).keys shouldBe setOf("com.a_mask_home.png", "com.b_mask_home.png")
+            archives.entries.getValue(target).keys shouldBe setOf("com.a_mask_icon3.png", "com.b_mask_icon3.png")
         }
 
     @Test

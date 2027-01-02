@@ -88,8 +88,8 @@ Layered architecture (data/domain/ui) with ViewModels per activity:
 - **`data/`** — `UserSettings`: a common-utils `SettingsRepository` subclass,
   SharedPreferences-backed (icon size, shape, colors); `IconRenderer`: loads an app
   label and the icons of an app as an `AppIcon`, and names the shapes this phone offers. `AppIcon` reports its sources
-  (`IconSource`: original, home screen, round and the alternatives a user can choose in the app; the first one is what the app list
-  shows, so a batch takes that one), its looks (`IconLook`) and up to which size it is sharp, and draws a
+  (`IconSource`: original, the current entry of the app list, home screen, round and the alternatives a user can choose in the app; the
+  first one is the default, the sharp icon of the tapped entry, and a batch takes only that one), its looks (`IconLook`) and up to which size it is sharp, and draws a
   preview for the screen or a render at the export size in an `IconStyle`, off the main thread and one at a time.
   Each source is an `IconArtwork`: `LayeredArtwork` for a background and a foreground, `FlatArtwork` for an icon without
   layers, which it puts on a white ground. `IconOutlines` holds the shapes as paths.

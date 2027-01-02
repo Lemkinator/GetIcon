@@ -29,6 +29,7 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.widget.LinearLayout
 import androidx.activity.viewModels
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.SeslScrollable
@@ -217,15 +218,30 @@ class IconActivity : AbsFloatingScrollActivity() {
         }
         updatePictureSide(state.showsSources)
         picture.sources.isVisible = state.showsSources
-        sourceAdapter.submitList(state.sources.map { SourceCell(it, isSelected = it.source == state.source) }) {
-            if (shownSource != state.source) picture.sources.scrollToPosition(state.sources.indexOfFirst { it.source == state.source })
-            shownSource = state.source
+        sourceAdapter.submitList(state.sourceCells()) {
+            val position = state.sources.indexOfFirst { it.source == state.source }
+            if (shownSource != state.source && position >= 0) {
+                shownSource = state.source
+                centerSource(position)
+            }
         }
         panel.render(IconPanelState(state.shapes, state.style, isEnabled = !state.isPlaceholder))
         styleRow.render(state.styles, state.style.look, isColored = state.style.colorEnabled && !state.isPlaceholder)
         if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true
+        }
+    }
+
+    /** Brings an icon of the row to the middle, away from its faded ends. */
+    private fun centerSource(position: Int) {
+        val row = picture.sources
+        val cell = row.findViewHolderForAdapterPosition(position)?.itemView
+        if (cell == null) {
+            row.scrollToPosition(position)
+            row.doOnNextLayout { row.post { centerSource(position) } }
+        } else {
+            row.smoothScrollBy((cell.left + cell.right - row.width) / 2, 0)
         }
     }
 

@@ -50,7 +50,9 @@ internal sealed interface IconArtwork {
 
 private const val CHECKERBOARD_CELLS = 24
 private const val COMPARED_SIDE = 48
-private const val DIFFERENT_SHARE = 0.03
+
+/** Tells an icon of the app from the picture of the phone, which has another density. */
+internal const val OTHER_DENSITY_SHARE = 0.03
 
 /** Tells two icons of one app apart that are loaded for the same density, where even a small difference is meant. */
 internal const val SAME_DENSITY_SHARE = 0.005
@@ -82,8 +84,11 @@ private fun IconArtwork.drawnInShape(
         restore()
     }
 
-/** Whether the pictures differ in more than their density, on a white or on a black ground: one ground alone hides a part. */
-internal fun IconArtwork.differsFrom(other: IconArtwork): Boolean = ComparedPicture(this).differsFrom(ComparedPicture(other))
+/** Whether the pictures differ in more than [share], on a white or on a black ground: one ground alone hides a part. */
+internal fun IconArtwork.differsFrom(
+    other: IconArtwork,
+    share: Double,
+): Boolean = ComparedPicture(this).differsFrom(ComparedPicture(other), share)
 
 /** The pixels of an icon to compare with those of another one. */
 internal class ComparedPicture(artwork: IconArtwork) {
@@ -91,7 +96,7 @@ internal class ComparedPicture(artwork: IconArtwork) {
 
     fun differsFrom(
         other: ComparedPicture,
-        share: Double = DIFFERENT_SHARE,
+        share: Double,
     ): Boolean = pixels.zip(other.pixels).any { (own, others) -> colorDifference(own, others) > share }
 }
 
