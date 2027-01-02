@@ -240,6 +240,7 @@ class BatchPreviewActivity : AbsFloatingScrollActivity() {
 
     companion object {
         const val KEY_PACKAGE_NAMES = "packageNames"
+        const val KEY_ACTIVITY_NAMES = "activityNames"
         const val KEY_LABELS = "labels"
         private const val BACKGROUND_COLOR_PICKER_TAG = "backgroundColorPicker"
         private const val FOREGROUND_COLOR_PICKER_TAG = "foregroundColorPicker"
@@ -251,6 +252,7 @@ class BatchPreviewActivity : AbsFloatingScrollActivity() {
         ): Intent =
             Intent(context, BatchPreviewActivity::class.java)
                 .putStringArrayListExtra(KEY_PACKAGE_NAMES, ArrayList(apps.map { it.packageName }))
+                .putStringArrayListExtra(KEY_ACTIVITY_NAMES, ArrayList(apps.map { it.activityName }))
                 .putStringArrayListExtra(KEY_LABELS, ArrayList(apps.map { it.label }))
     }
 }

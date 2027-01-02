@@ -23,6 +23,8 @@ import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /**
  * Labels every app [label] and loads [icon] for it, or runs [onLoad], waits for [gate] and then throws [failure] once set;
@@ -38,7 +40,8 @@ internal class FakeIconRenderer(
     var onLoad: () -> Unit = {}
     val labeled = mutableListOf<ApplicationInfo>()
     val loaded = mutableListOf<ApplicationInfo>()
-    val loadedWithHomeScreen = mutableListOf<Boolean>()
+    val loadedActivities = mutableListOf<String>()
+    val loadedWithOthers = mutableListOf<Boolean>()
 
     override fun label(applicationInfo: ApplicationInfo): String {
         labeled += applicationInfo
@@ -47,10 +50,12 @@ internal class FakeIconRenderer(
 
     override suspend fun load(
         applicationInfo: ApplicationInfo,
-        withHomeScreen: Boolean,
+        activityName: String,
+        withOthers: Boolean,
     ): AppIcon {
         loaded += applicationInfo
-        loadedWithHomeScreen += withHomeScreen
+        loadedActivities += activityName
+        loadedWithOthers += withOthers
         onLoad()
         gate?.await()
         failure?.let { throw it }
@@ -59,31 +64,51 @@ internal class FakeIconRenderer(
 }
 
 /**
- * Draws every preview as [preview] and every render as [bitmap]; waits for [gate] and throws [failure] once set; records each
- * source and style. [looks] counts for each shape without an entry in [looksOfShapes].
+ * Draws every preview as [preview] and every render as [bitmap]; waits for [gate] and throws [failure] once set, for [failingSource]
+ * only if that is set too; records each source and style. [looks] counts for each shape without an entry in [looksOfShapes].
  */
 internal class FakeAppIcon(
     val bitmap: Bitmap,
     val preview: Bitmap = bitmap,
 ) : AppIcon {
     override var isPlaceholder: Boolean = false
-    override var sources: List<IconSource> = listOf(IconSource.ORIGINAL)
+    override var sources: List<IconSource> = listOf(IconSource.Original)
     var looks: List<IconLook> = listOf(IconLook.AUTOMATIC)
     val looksOfShapes = mutableMapOf<IconShape, List<IconLook>>()
     var sharpUpTo: Int? = null
     var failure: Throwable? = null
+    var failingSource: IconSource? = null
     var gate: CompletableDeferred<Unit>? = null
     val previews = mutableListOf<IconStyle>()
     val renders = mutableListOf<IconStyle>()
     val previewSources = mutableListOf<IconSource>()
     val renderSources = mutableListOf<IconSource>()
 
-    override fun looks(
+    /** Drawn for the [sources], or for these instead, but not for [missingPicture]; each but the first waits for [picturesGate]. */
+    var differentSources: List<IconSource>? = null
+    var picturesGate: CompletableDeferred<Unit>? = null
+    var picturesFailure: Throwable? = null
+    var missingPicture: IconSource? = null
+    val pictureSizes = mutableListOf<Int>()
+
+    override suspend fun hasSeveral(): Boolean = (differentSources ?: sources).size > 1
+
+    override fun pictures(size: Int): Flow<Pair<IconSource, Bitmap>> =
+        flow {
+            pictureSizes += size
+            picturesFailure?.let { throw it }
+            (differentSources ?: sources).forEachIndexed { index, source ->
+                if (index > 0) picturesGate?.await()
+                if (source != missingPicture) emit(source to bitmap)
+            }
+        }
+
+    override suspend fun looks(
         source: IconSource,
         style: IconStyle,
     ): List<IconLook> = looksOfShapes[style.shape] ?: looks
 
-    override fun sharpUpTo(
+    override suspend fun sharpUpTo(
         source: IconSource,
         style: IconStyle,
     ): Int? = sharpUpTo
@@ -94,7 +119,7 @@ internal class FakeAppIcon(
     ): Bitmap {
         previewSources += source
         previews += style
-        return drawn(preview)
+        return drawn(preview, source)
     }
 
     override suspend fun render(
@@ -103,12 +128,15 @@ internal class FakeAppIcon(
     ): Bitmap {
         renderSources += source
         renders += style
-        return drawn(bitmap)
+        return drawn(bitmap, source)
     }
 
-    private suspend fun drawn(result: Bitmap): Bitmap {
+    private suspend fun drawn(
+        result: Bitmap,
+        source: IconSource,
+    ): Bitmap {
         gate?.await()
-        failure?.let { throw it }
+        failure?.takeIf { failingSource in setOf(null, source) }?.let { throw it }
         return result
     }
 }

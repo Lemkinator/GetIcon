@@ -145,7 +145,7 @@ internal class AppSelectionBinder(
         val selected =
             apps
                 .filter { it.appInfo in viewModel.selectedApps }
-                .map { BatchApp(it.appInfo.packageName, it.label ?: it.appInfo.packageName) }
+                .map { BatchApp(it.appInfo.packageName, it.appInfo.activityName, it.label ?: it.appInfo.packageName) }
                 .sortedWith(compareBy(Collator.getInstance()) { it.label })
                 .distinctBy { it.packageName }
         if (selected.isNotEmpty()) onSaveIcons(selected)

@@ -15,6 +15,7 @@
     limitations under the License.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:gravity="center_horizontal"
@@ -35,26 +36,16 @@
         android:textColor="?android:textColorSecondary"
         android:textSize="14sp" />
 
-    <RadioGroup
-        android:id="@+id/sourceSwitch"
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/sources"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:background="@drawable/source_switch_track"
-        android:measureWithLargestChild="true"
+        android:contentDescription="@string/icon_sources"
+        android:fadingEdgeLength="48dp"
         android:orientation="horizontal"
-        android:visibility="gone">
-
-        <RadioButton
-            android:id="@+id/sourceOriginal"
-            style="@style/IconSourceHalf"
-            android:text="@string/icon_source_original" />
-
-        <RadioButton
-            android:id="@+id/sourceHomeScreen"
-            style="@style/IconSourceHalf"
-            android:text="@string/icon_source_home_screen" />
-
-    </RadioGroup>
+        android:requiresFadingEdge="horizontal"
+        android:visibility="gone"
+        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
 
 </LinearLayout>

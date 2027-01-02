@@ -17,7 +17,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <color name="primary_color_themed" tools:ignore="UnusedResources">#D49BC4</color>
     <color name="icon_shape">#4A4A50</color>
-    <color name="source_switch_track">#2C2C31</color>
     <color name="size_dot">#8A8790</color>
     <color name="style_dot">#56535C</color>
     <color name="style_dot_selected">#C9C6CF</color>

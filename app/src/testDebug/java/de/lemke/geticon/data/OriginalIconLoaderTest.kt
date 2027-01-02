@@ -33,6 +33,7 @@ import de.lemke.geticon.R
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -53,21 +54,86 @@ class OriginalIconLoaderTest {
     @Test
     fun takesTheIconOfTheManifestInsteadOfTheOneThePhonePicked() {
         val applicationInfo = ApplicationInfo(context.applicationInfo).apply { icon = R.drawable.ic_splash }
-        loader.iconId(applicationInfo, context.resources) shouldBe commonutilsR.drawable.ic_launcher
-        loader.load(applicationInfo)?.drawable.shouldBeInstanceOf<AdaptiveIconDrawable>()
+        loader.icons(applicationInfo, context.resources).application.icon shouldBe commonutilsR.drawable.ic_launcher
+        loadedIcon(applicationInfo)?.drawable.shouldBeInstanceOf<AdaptiveIconDrawable>()
     }
 
     @Test
     fun takesThePickedIconWhenNoManifestBelongsToTheApp() {
         val applicationInfo = ApplicationInfo(context.applicationInfo).apply { packageName = "com.example.icon" }
-        loader.iconId(applicationInfo.apply { icon = R.drawable.ic_splash }, context.resources) shouldBe R.drawable.ic_splash
+        loader.icons(applicationInfo.apply { icon = R.drawable.ic_splash }, context.resources).application shouldBe
+            IconIds(R.drawable.ic_splash, round = 0)
     }
 
     @Test
     fun loadsNothingForAnAppWithoutIconOrWithoutResources() {
         val withoutIcon = ApplicationInfo(context.applicationInfo).apply { packageName = "com.example.icon" }
-        loader.load(withoutIcon.apply { icon = 0 }) shouldBe null
-        loader.load(ApplicationInfo().apply { packageName = "com.example.icon" }) shouldBe null
+        loadedIcon(withoutIcon.apply { icon = 0 }) shouldBe null
+        loadedIcon(ApplicationInfo().apply { packageName = "com.example.icon" }) shouldBe null
+    }
+
+    @Test
+    fun completesShortNamesLikeThePhone() {
+        val icons = LauncherIcons("com.example", APP_ICONS)
+        for (name in listOf(".Main", "Short", "com.other.Main", null)) {
+            icons.openComponent(name, target = null, ENTRY_ICONS)
+            icons.markLauncher()
+        }
+        icons.icons.keys shouldBe setOf("com.example.Main", "com.example.Short", "com.other.Main")
+    }
+
+    @Test
+    fun takesTheRoundIconOfTheAppForAnEntryWithoutOne() {
+        val icons = ManifestIcons(APP_ICONS, mapOf("Own" to ENTRY_ICONS, "None" to IconIds(APP_ICONS.icon, round = 0)))
+        icons.roundOf("Own") shouldBe ENTRY_ICONS.round
+        icons.roundOf("None") shouldBe APP_ICONS.round
+        icons.roundOf("Unknown") shouldBe APP_ICONS.round
+    }
+
+    @Test
+    fun givesAnAliasWithoutIconThatOfItsTarget() {
+        val icons = LauncherIcons("com.example", APP_ICONS)
+        icons.openComponent(".Main", target = null, ENTRY_ICONS)
+        icons.openComponent(".Plain", target = null, IconIds(icon = 0, round = 0))
+        for ((name, target) in listOf(".Alias" to "com.example.Main", ".PlainAlias" to ".Plain", ".LostAlias" to ".Gone")) {
+            icons.openComponent(name, target, IconIds(icon = 0, round = 0))
+            icons.markLauncher()
+        }
+        icons.icons shouldBe
+            mapOf("com.example.Alias" to ENTRY_ICONS, "com.example.PlainAlias" to APP_ICONS, "com.example.LostAlias" to APP_ICONS)
+    }
+
+    @Test
+    fun takesOnlyTheLauncherCategoriesOfActivities() {
+        iconsIn(R.xml.test_manifest_launcher_categories).launcher.keys shouldBe setOf("com.example.Main")
+    }
+
+    @Test
+    fun keepsTheIconOfAnAppWithoutActivityThatAsksForLauncherEntries() {
+        val icons = iconsIn(R.xml.test_manifest_without_activity)
+        icons.application.icon shouldBe R.drawable.test_icon_launcher_copy
+        icons.launcher shouldBe emptyMap()
+    }
+
+    private fun iconsIn(manifestId: Int): ManifestIcons =
+        with(loader) { context.resources.iconsIn(context.resources.getXml(manifestId), "com.example") }.shouldNotBeNull()
+
+    @Test
+    fun readsTheTargetOfAnAliasWithoutIconFromTheManifest() {
+        val ids = loader.open(context.applicationInfo).ids
+        ids.launcher.keys shouldContain ENTRY_WITHOUT_ICON
+        ids.of(ENTRY_WITHOUT_ICON).icon shouldBe R.drawable.test_icon_themed_inline
+    }
+
+    @Test
+    fun loadsNothingForAnAppWhoseFileIsGone() {
+        val gone =
+            ApplicationInfo(context.applicationInfo).apply {
+                sourceDir = File(context.cacheDir, "gone.apk").path
+                publicSourceDir = sourceDir
+            }
+        loader.open(gone).ids.application shouldBe IconIds(icon = 0, round = 0)
+        loadedIcon(gone) shouldBe null
     }
 
     @Test
@@ -113,9 +179,11 @@ class OriginalIconLoaderTest {
         }
     }
 
+    private fun loadedIcon(applicationInfo: ApplicationInfo): LoadedIcon? = loader.open(applicationInfo).run { load(ids.application.icon) }
+
     private fun loaded(iconId: Int): LoadedIcon {
         val applicationInfo = ApplicationInfo(context.applicationInfo).apply { packageName = "com.example.icon" }
-        return loader.load(applicationInfo.apply { icon = iconId }).shouldNotBeNull()
+        return loadedIcon(applicationInfo.apply { icon = iconId }).shouldNotBeNull()
     }
 
     @Test
@@ -133,7 +201,7 @@ class OriginalIconLoaderTest {
                 publicSourceDir = apk.path
             }
         loader.resourcesOf(applicationInfo).displayMetrics.densityDpi shouldBe DENSITY_XXXHIGH
-        val icon = loader.load(applicationInfo).shouldNotBeNull()
+        val icon = loadedIcon(applicationInfo).shouldNotBeNull()
         icon.drawable.shouldBeInstanceOf<AdaptiveIconDrawable>()
         icon.density shouldBe HIGHEST_DENSITY
     }
@@ -191,6 +259,9 @@ class OriginalIconLoaderTest {
     }
 
     private companion object {
+        val APP_ICONS = IconIds(icon = 1, round = 2)
+        val ENTRY_ICONS = IconIds(icon = 3, round = 4)
+        const val ENTRY_WITHOUT_ICON = "de.lemke.geticon.TestEntryWithoutIcon"
         const val SIZE = 100
         const val HIGHEST_DENSITY = 4f
         const val ICON_SIZE = 72

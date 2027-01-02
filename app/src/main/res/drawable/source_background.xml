@@ -14,11 +14,12 @@
     See the License for the specific language governing permissions and
     limitations under the License.
 -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:insetTop="2dp"
-    android:insetBottom="2dp">
-    <shape>
-        <corners android:radius="22dp" />
-        <solid android:color="@color/source_switch_track" />
-    </shape>
-</inset>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?android:colorControlHighlight">
+    <item android:id="@android:id/mask">
+        <shape>
+            <corners android:radius="18dp" />
+            <solid android:color="@android:color/white" />
+        </shape>
+    </item>
+</ripple>

@@ -29,13 +29,34 @@ enum class IconShape(
     SQUIRCLE("squircle", "squircle"),
 }
 
-/** Where the picture of an icon comes from. */
-enum class IconSource {
-    /** The icon the app ships, in its best quality. */
-    ORIGINAL,
+/** One of the different icons of an app. [key] stands in the saved state and in the name of an exported file. */
+sealed interface IconSource {
+    val key: String
 
-    /** The icon as this phone shows it, for example with a theme. */
-    HOME_SCREEN,
+    /** The icon that the app ships for itself. */
+    data object Original : IconSource {
+        override val key = "original"
+    }
+
+    /** The icon as the phone shows it, where no icon of the app looks like it: a theme can replace it, and it can be a live one. */
+    data object HomeScreen : IconSource {
+        override val key = "home"
+    }
+
+    /** The version of the icon for phones with round icons. */
+    data object Round : IconSource {
+        override val key = "round"
+    }
+
+    /** The icon of the entry that the app list shows, where it is not the original one. It is the [number]th one of all entries. */
+    data class Current(val number: Int) : IconSource {
+        override val key = "icon$number"
+    }
+
+    /** The icon of another entry, which the user can choose in the app itself. It is the [number]th one of all entries. */
+    data class Alternative(val number: Int) : IconSource {
+        override val key = "icon$number"
+    }
 }
 
 /** How a colored icon gets its one-color mark. */

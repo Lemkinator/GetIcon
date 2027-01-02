@@ -53,6 +53,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,6 +62,12 @@ import kotlinx.coroutines.withContext
 /** A look to choose in the row "Style" with its small colored [picture], or null until that is drawn. */
 data class StyleChoice(
     val look: IconLook,
+    val picture: Bitmap? = null,
+)
+
+/** An icon of the app to choose with its small [picture], or null until that is drawn. */
+data class SourceChoice(
+    val source: IconSource,
     val picture: Bitmap? = null,
 )
 
@@ -76,8 +83,9 @@ data class IconUiState(
             backgroundColor = DEFAULT_BACKGROUND_COLOR,
         ),
     val shapes: List<IconShape> = listOf(IconShape.PHONE),
-    val source: IconSource = IconSource.ORIGINAL,
-    val sources: List<IconSource> = listOf(IconSource.ORIGINAL),
+    val source: IconSource = IconSource.Original,
+    val sources: List<SourceChoice> = listOf(SourceChoice(IconSource.Original)),
+    val expectsSources: Boolean = false,
     val styles: List<StyleChoice> = listOf(StyleChoice(IconLook.AUTOMATIC)),
     val isPlaceholder: Boolean = false,
     val sharpUpTo: Int? = null,
@@ -87,8 +95,8 @@ data class IconUiState(
     /** The size above which the icon gets blurry, or null while the chosen size is sharp. */
     val blurryAbove: Int? get() = sharpUpTo?.takeIf { style.size > it }
 
-    /** The switch arrives together with the first picture, so that nothing moves later. */
-    val showsSourceSwitch: Boolean get() = preview != null && sources.size > 1
+    /** The row arrives together with the first picture, so that nothing moves when it gets the other [sources] that it expects. */
+    val showsSources: Boolean get() = preview != null && (expectsSources || sources.size > 1)
 }
 
 /** Whether the screen must close. The activity shows a [Reason], finishes and then reports it handled. */
@@ -124,10 +132,13 @@ class IconViewModel @Inject constructor(
 
     private val loadedIcon: Deferred<AppIcon?> = viewModelScope.async { loadIcon() }
 
+    private val failedSources = mutableSetOf<IconSource>()
+
     private var exportJob: Job? = null
 
     init {
         viewModelScope.launch { loadedIcon.await()?.let { showPreviews(it) } }
+        viewModelScope.launch { loadedIcon.await()?.let { showSources(it) } }
     }
 
     override fun onCleared() {
@@ -142,18 +153,22 @@ class IconViewModel @Inject constructor(
         }
         return runCatchingContained {
             showStoredSettings(appInfo)
-            renderer.load(appInfo)
-        }.onSuccess { icon -> state.update { it.loaded(icon) } }
-            .onFailure { exitWith(IconExit.GenerateFailed) }
-            .getOrNull()
+            val icon = renderer.load(appInfo, savedStateHandle.get<String>(IconActivity.KEY_ACTIVITY_NAME).orEmpty())
+            val expectsSources = icon.hasSeveral()
+            state.update { it.loaded(icon, expectsSources) }
+            icon
+        }.onFailure { exitWith(IconExit.GenerateFailed) }.getOrNull()
     }
 
-    private fun IconUiState.loaded(icon: AppIcon) =
-        copy(
-            isPlaceholder = icon.isPlaceholder,
-            sources = icon.sources,
-            source = savedStateHandle.get<IconSource>(KEY_SOURCE)?.takeIf { it in icon.sources } ?: IconSource.ORIGINAL,
-        )
+    private fun IconUiState.loaded(
+        icon: AppIcon,
+        expectsSources: Boolean,
+    ) = copy(
+        isPlaceholder = icon.isPlaceholder,
+        sources = listOf(SourceChoice(icon.sources.first())),
+        expectsSources = expectsSources,
+        source = icon.sources.find { it.key == savedStateHandle.get<String>(KEY_SOURCE) } ?: icon.sources.first(),
+    )
 
     private fun isDeletedImport(appInfo: ApplicationInfo): Boolean {
         val sourceFile = File(appInfo.sourceDir ?: return false)
@@ -182,7 +197,8 @@ class IconViewModel @Inject constructor(
             runCatchingContained {
                 val preview = icon.preview(source, style)
                 val looks = icon.looks(source, style)
-                val smallStyle = style.copy(size = STYLE_PREVIEW_SIZE, colorEnabled = true, look = IconLook.AUTOMATIC)
+                val sharpUpTo = icon.sharpUpTo(source, style)
+                val smallStyle = style.copy(size = SMALL_PICTURE_SIZE, colorEnabled = true, look = IconLook.AUTOMATIC)
                 val isDrawn = drawnStyle == source to smallStyle
                 val needsPictures = style.colorEnabled && looks.size > 1 && !isDrawn
                 state.update {
@@ -192,19 +208,48 @@ class IconViewModel @Inject constructor(
                             needsPictures && it.styles.size > 1 -> it.styles
                             else -> looks.map { look -> StyleChoice(look) }
                         }
-                    it.copy(preview = preview, sharpUpTo = icon.sharpUpTo(source, style), styles = styles)
+                    it.copy(preview = preview, sharpUpTo = sharpUpTo, styles = styles)
                 }
                 if (needsPictures) {
                     drawnChoices = looks.map { StyleChoice(it, icon.render(source, smallStyle.copy(look = it))) }
                     drawnStyle = source to smallStyle
                     state.update { it.copy(styles = drawnChoices) }
                 }
-            }.onFailure { exitWith(IconExit.GenerateFailed) }
+            }.onFailure { if (source == icon.sources.first()) exitWith(IconExit.GenerateFailed) else drop(source, icon) }
         }
     }
 
+    /** Adds the different icons to the row while it draws them, after the first large picture. */
+    private suspend fun showSources(icon: AppIcon) {
+        if (!state.value.expectsSources) return
+        state.first { it.preview != null }
+        runCatchingContained {
+            icon.pictures(SMALL_PICTURE_SIZE).collect { (source, picture) ->
+                if (source !in failedSources) {
+                    state.update { it.copy(sources = it.sources.without(source) + SourceChoice(source, picture)) }
+                }
+            }
+        }.onSuccess {
+            state.update { shown -> shown.copy(expectsSources = false) }
+            val chosen = state.value.source
+            if (state.value.sources.none { choice -> choice.source == chosen }) onSourceSelected(icon.sources.first())
+        }.onFailure { exitWith(IconExit.GenerateFailed) }
+    }
+
+    /** Takes an icon that fails out of the row and goes back to the default one, unless another one is chosen by now. */
+    private fun drop(
+        source: IconSource,
+        icon: AppIcon,
+    ) {
+        failedSources += source
+        state.update { it.copy(sources = it.sources.without(source)) }
+        if (state.value.source == source) onSourceSelected(icon.sources.first())
+    }
+
+    private fun List<SourceChoice>.without(source: IconSource): List<SourceChoice> = filterNot { it.source == source }
+
     fun onSourceSelected(source: IconSource) {
-        savedStateHandle[KEY_SOURCE] = source
+        savedStateHandle[KEY_SOURCE] = source.key
         state.update { it.copy(source = source) }
     }
 
@@ -310,6 +355,6 @@ class IconViewModel @Inject constructor(
     private companion object {
         const val KEY_SOURCE = "source"
         const val KEY_LOOK = "look"
-        const val STYLE_PREVIEW_SIZE = 156
+        const val SMALL_PICTURE_SIZE = 156
     }
 }

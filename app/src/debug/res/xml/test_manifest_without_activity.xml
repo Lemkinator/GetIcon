@@ -14,17 +14,16 @@
     See the License for the specific language governing permissions and
     limitations under the License.
 -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_checked="true">
-        <inset
-            android:insetLeft="4dp"
-            android:insetTop="6dp"
-            android:insetRight="4dp"
-            android:insetBottom="6dp">
-            <shape>
-                <corners android:radius="18dp" />
-                <solid android:color="?android:colorBackground" />
-            </shape>
-        </inset>
-    </item>
-</selector>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.example">
+
+    <application android:icon="@drawable/test_icon_launcher_copy" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+</manifest>

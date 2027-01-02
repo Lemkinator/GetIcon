@@ -29,6 +29,7 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.widget.LinearLayout
 import androidx.activity.viewModels
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.SeslScrollable
@@ -68,6 +69,8 @@ class IconActivity : AbsFloatingScrollActivity() {
     private lateinit var panel: IconPanelBinder
     private lateinit var styleRow: StyleRowBinder
     private lateinit var pictureGlide: PictureGlide
+    private val sourceAdapter = SourceAdapter { viewModel.onSourceSelected(it) }
+    private var shownSource: IconSource? = null
     private var navigationBarInset = 0
     private var suggestViewSet = false
 
@@ -105,7 +108,7 @@ class IconActivity : AbsFloatingScrollActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        updatePictureSide(viewModel.state.value.showsSourceSwitch)
+        updatePictureSide(viewModel.state.value.showsSources)
         binding.sidePanel?.updateLayoutParams<LinearLayout.LayoutParams> {
             weight = ResourcesCompat.getFloat(resources, R.dimen.icon_panel_weight)
         }
@@ -147,8 +150,8 @@ class IconActivity : AbsFloatingScrollActivity() {
         }
     }
 
-    private fun updatePictureSide(hasSwitch: Boolean) {
-        val pictureSide = resources.configuration.pictureSideDp(hasSwitch).dpToPx(resources)
+    private fun updatePictureSide(hasSources: Boolean) {
+        val pictureSide = resources.configuration.pictureSideDp(hasSources).dpToPx(resources)
         if (picture.icon.layoutParams.width == pictureSide) return
         picture.icon.updateLayoutParams {
             width = pictureSide
@@ -178,8 +181,8 @@ class IconActivity : AbsFloatingScrollActivity() {
     }
 
     private fun initViews() {
-        picture.sourceOriginal.setOnClickListener { viewModel.onSourceSelected(IconSource.ORIGINAL) }
-        picture.sourceHomeScreen.setOnClickListener { viewModel.onSourceSelected(IconSource.HOME_SCREEN) }
+        picture.sources.adapter = sourceAdapter
+        picture.sources.itemAnimator = null
         panel = IconPanelBinder(binding.panel, panelListener)
         styleRow = StyleRowBinder(binding.panel.styleRow, viewModel::onLookSelected, panelListener::onRowsChanged)
         pictureGlide = PictureGlide(picture.root)
@@ -213,14 +216,33 @@ class IconActivity : AbsFloatingScrollActivity() {
             picture.icon.setImageBitmap(it)
             picture.sizeInfo.text = sizeInfo(state.style.size, state.blurryAbove)
         }
-        updatePictureSide(state.showsSourceSwitch)
-        picture.sourceSwitch.isVisible = state.showsSourceSwitch
-        picture.sourceSwitch.check(if (state.source == IconSource.ORIGINAL) R.id.sourceOriginal else R.id.sourceHomeScreen)
+        updatePictureSide(state.showsSources)
+        picture.sources.isVisible = state.showsSources
+        sourceAdapter.submitList(state.sourceCells()) {
+            val position = state.sources.indexOfFirst { it.source == state.source }
+            if (shownSource != state.source && position >= 0) {
+                shownSource = state.source
+                centerSource(position)
+            }
+        }
         panel.render(IconPanelState(state.shapes, state.style, isEnabled = !state.isPlaceholder))
         styleRow.render(state.styles, state.style.look, isColored = state.style.colorEnabled && !state.isPlaceholder)
         if (!suggestViewSet && state.preview != null) {
             binding.root.setAppBarSuggestion(listOf(copySuggestion()))
             suggestViewSet = true
+        }
+    }
+
+    /** Brings an icon of the row to the middle, away from its faded ends. */
+    private fun centerSource(position: Int) {
+        if (position >= sourceAdapter.itemCount) return
+        val row = picture.sources
+        val cell = row.findViewHolderForAdapterPosition(position)?.itemView
+        if (cell == null) {
+            row.scrollToPosition(position)
+            row.doOnNextLayout { row.post { centerSource(position) } }
+        } else {
+            row.smoothScrollBy((cell.left + cell.right - row.width) / 2, 0)
         }
     }
 
@@ -278,6 +300,9 @@ class IconActivity : AbsFloatingScrollActivity() {
 
     companion object {
         const val KEY_APPLICATION_INFO = "applicationInfo"
+
+        /** The activity whose icon the app list shows, or none for an APK file. */
+        const val KEY_ACTIVITY_NAME = "activityName"
         private const val SPACE_AROUND_PICTURE_DP = 32
         private const val MIN_PANEL_HEIGHT_DP = 200
         private const val BACKGROUND_COLOR_PICKER_TAG = "backgroundColorPicker"

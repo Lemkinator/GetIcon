@@ -164,7 +164,8 @@ class IconViewModelTest : ShouldSpec(
                 val viewModel = buildViewModel(appInfo)
                 viewModel.state.value.style shouldBe defaultStyle
                 renderer.loaded shouldBe listOf(appInfo)
-                renderer.loadedWithHomeScreen shouldBe listOf(true)
+                renderer.loadedActivities shouldBe listOf("")
+                renderer.loadedWithOthers shouldBe listOf(true)
                 appIcon.previews shouldBe listOf(previewStyle)
                 appIcon.renders shouldBe emptyList()
             }
@@ -216,37 +217,164 @@ class IconViewModelTest : ShouldSpec(
             }
 
             should("start with the original icon and offer the sources that the icon has") {
-                appIcon.sources = IconSource.entries
+                appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
                 val state = buildViewModel(appInfo).state.value
-                state.source shouldBe IconSource.ORIGINAL
-                state.sources shouldBe listOf(IconSource.ORIGINAL, IconSource.HOME_SCREEN)
-                state.showsSourceSwitch shouldBe true
+                state.source shouldBe IconSource.Original
+                state.sources shouldBe listOf(SourceChoice(IconSource.Original, icon), SourceChoice(IconSource.HomeScreen, icon))
+                appIcon.pictureSizes shouldBe listOf(156)
+                state.showsSources shouldBe true
             }
 
-            should("show no switch for one source or before the first picture") {
-                buildViewModel(appInfo).state.value.showsSourceSwitch shouldBe false
-                appIcon.sources = IconSource.entries
+            should("show no row for one different source or before the first picture") {
+                buildViewModel(appInfo).state.value.showsSources shouldBe false
+                appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
+                appIcon.differentSources = listOf(IconSource.Original)
+                buildViewModel(appInfo).state.value.showsSources shouldBe false
+                appIcon.differentSources = null
                 appIcon.gate = CompletableDeferred()
-                buildViewModel(appInfo).state.value.showsSourceSwitch shouldBe false
+                buildViewModel(appInfo).state.value.showsSources shouldBe false
             }
 
             should("draw and export the home screen icon after its choice") {
-                appIcon.sources = IconSource.entries
+                appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
                 val viewModel = buildViewModel(appInfo)
-                viewModel.onSourceSelected(IconSource.HOME_SCREEN)
+                viewModel.onSourceSelected(IconSource.HomeScreen)
                 viewModel.onSave()
-                appIcon.previewSources shouldBe listOf(IconSource.ORIGINAL, IconSource.HOME_SCREEN)
-                appIcon.renderSources shouldBe listOf(IconSource.HOME_SCREEN)
+                appIcon.previewSources shouldBe listOf(IconSource.Original, IconSource.HomeScreen)
+                appIcon.renderSources shouldBe listOf(IconSource.HomeScreen)
             }
 
             should("keep the source in the saved state of the page only") {
-                appIcon.sources = IconSource.entries
+                appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
                 val handle = handleOf(appInfo)
-                buildViewModel(handle = handle).onSourceSelected(IconSource.HOME_SCREEN)
-                buildViewModel(handle = handle).state.value.source shouldBe IconSource.HOME_SCREEN
-                buildViewModel(appInfo).state.value.source shouldBe IconSource.ORIGINAL
-                appIcon.sources = listOf(IconSource.ORIGINAL)
-                buildViewModel(handle = handle).state.value.source shouldBe IconSource.ORIGINAL
+                buildViewModel(handle = handle).onSourceSelected(IconSource.HomeScreen)
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.HomeScreen
+                buildViewModel(appInfo).state.value.source shouldBe IconSource.Original
+                appIcon.sources = listOf(IconSource.Original)
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.Original
+            }
+
+            should("load the icon of the tapped entry and start with the first source") {
+                appIcon.sources = listOf(IconSource.Current(3), IconSource.Original)
+                val handle =
+                    SavedStateHandle(
+                        mapOf(
+                            IconActivity.KEY_APPLICATION_INFO to appInfo,
+                            IconActivity.KEY_ACTIVITY_NAME to "com.example.Entry",
+                        ),
+                    )
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.Current(3)
+                renderer.loadedActivities shouldBe listOf("com.example.Entry")
+                appIcon.previewSources shouldBe listOf(IconSource.Current(3))
+            }
+
+            should("show the row with the first picture and add each icon once it is drawn") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
+                appIcon.picturesGate = CompletableDeferred()
+                val viewModel = buildViewModel(appInfo)
+                viewModel.state.value.showsSources shouldBe true
+                viewModel.state.value.sources shouldBe listOf(SourceChoice(IconSource.Original, icon))
+                appIcon.picturesGate?.complete(Unit)
+                viewModel.state.value.sources shouldBe
+                    listOf(SourceChoice(IconSource.Original, icon), SourceChoice(IconSource.HomeScreen, icon))
+            }
+
+            should("go back to the first icon when the restored one looks like another icon") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen, IconSource.Alternative(4))
+                val handle = handleOf(appInfo)
+                buildViewModel(handle = handle).onSourceSelected(IconSource.Alternative(4))
+                appIcon.differentSources = listOf(IconSource.Original, IconSource.HomeScreen)
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.Original
+                appIcon.differentSources = null
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.Original
+            }
+
+            should("drop an alternative that cannot be drawn and keep the page") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen, IconSource.Alternative(4))
+                val viewModel = buildViewModel(appInfo)
+                appIcon.failure = OutOfMemoryError("test")
+                appIcon.failingSource = IconSource.Alternative(4)
+                viewModel.onSourceSelected(IconSource.Alternative(4))
+                viewModel.exit.value shouldBe IconExit.None
+                viewModel.state.value.source shouldBe IconSource.Original
+                viewModel.state.value.sources
+                    .map { it.source } shouldBe listOf(IconSource.Original, IconSource.HomeScreen)
+            }
+
+            should("hide the row when the only other icon cannot be drawn") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.Alternative(1))
+                appIcon.missingPicture = IconSource.Alternative(1)
+                val state = buildViewModel(appInfo).state.value
+                state.showsSources shouldBe false
+                state.source shouldBe IconSource.Original
+            }
+
+            should("keep the icon that is chosen while the one before fails") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.Alternative(3), IconSource.Alternative(5))
+                val handle = handleOf(appInfo)
+                val viewModel = buildViewModel(handle = handle)
+                appIcon.failure = OutOfMemoryError("test")
+                appIcon.failingSource = IconSource.Alternative(3)
+                appIcon.gate = CompletableDeferred()
+                viewModel.onSourceSelected(IconSource.Alternative(3))
+                viewModel.onSourceSelected(IconSource.Alternative(5))
+                appIcon.gate?.complete(Unit)
+                viewModel.state.value.source shouldBe IconSource.Alternative(5)
+                viewModel.state.value.sources
+                    .map { it.source } shouldBe listOf(IconSource.Original, IconSource.Alternative(5))
+                appIcon.previewSources.last() shouldBe IconSource.Alternative(5)
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.Alternative(5)
+            }
+
+            should("hide the row when the only other icon fails after its small picture") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.Alternative(1))
+                val viewModel = buildViewModel(appInfo)
+                viewModel.state.value.showsSources shouldBe true
+                appIcon.failure = OutOfMemoryError("test")
+                appIcon.failingSource = IconSource.Alternative(1)
+                viewModel.onSourceSelected(IconSource.Alternative(1))
+                viewModel.state.value.showsSources shouldBe false
+            }
+
+            should("hide the row when the only other icon fails before its small picture") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.Alternative(1))
+                val handle = handleOf(appInfo)
+                buildViewModel(handle = handle).onSourceSelected(IconSource.Alternative(1))
+                appIcon.failure = OutOfMemoryError("test")
+                appIcon.failingSource = IconSource.Alternative(1)
+                val state = buildViewModel(handle = handle).state.value
+                state.source shouldBe IconSource.Original
+                state.showsSources shouldBe false
+            }
+
+            should("number the alternatives of the row without gaps") {
+                appIcon.sources =
+                    listOf(IconSource.Current(2), IconSource.Original, IconSource.Alternative(3), IconSource.Alternative(7))
+                val cells = buildViewModel(appInfo).state.value.sourceCells()
+                cells.map { it.number } shouldBe listOf(0, 0, 1, 2)
+                cells.map { it.isSelected } shouldBe listOf(true, false, false, false)
+            }
+
+            should("drop an alternative that looks like another icon once the small pictures are drawn") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.Alternative(1), IconSource.Alternative(2))
+                appIcon.differentSources = listOf(IconSource.Original, IconSource.Alternative(2))
+                appIcon.gate = CompletableDeferred()
+                val viewModel = buildViewModel(appInfo)
+                appIcon.pictureSizes shouldBe emptyList()
+                appIcon.gate?.complete(Unit)
+                viewModel.state.value.sources shouldBe
+                    listOf(SourceChoice(IconSource.Original, icon), SourceChoice(IconSource.Alternative(2), icon))
+            }
+
+            should("draw no small pictures of the sources for one source") {
+                buildViewModel(appInfo).state.value.sources shouldBe listOf(SourceChoice(IconSource.Original))
+                appIcon.pictureSizes shouldBe emptyList()
+            }
+
+            should("exit with GenerateFailed when the small picture of the default icon cannot be drawn") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.Round)
+                appIcon.picturesFailure = IOException("test")
+                buildViewModel(appInfo).exit.value shouldBe IconExit.GenerateFailed
             }
 
             should("draw one small picture for each look only with color") {

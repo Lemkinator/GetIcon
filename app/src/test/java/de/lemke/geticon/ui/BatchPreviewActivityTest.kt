@@ -149,7 +149,7 @@ class BatchPreviewActivityTest {
         block: ActivityScenario<BatchPreviewActivity>.() -> Unit,
     ) {
         val context = ApplicationProvider.getApplicationContext<HiltTestApplication>()
-        val intent = BatchPreviewActivity.intent(context, packageNames.map { BatchApp(it, "Example App") })
+        val intent = BatchPreviewActivity.intent(context, packageNames.map { BatchApp(it, "$it.Main", "Example App") })
         ActivityScenario.launchActivityForResult<BatchPreviewActivity>(intent).use { scenario ->
             idleMainLooper()
             scenario.block()

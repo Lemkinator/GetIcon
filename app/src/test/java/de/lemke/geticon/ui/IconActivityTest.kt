@@ -43,8 +43,6 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.IntentCompat
@@ -55,6 +53,7 @@ import androidx.core.view.drawToBitmap
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.ViewModelProvider
 import androidx.picker3.app.SeslColorPickerDialog
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.onView
@@ -113,7 +112,9 @@ import java.io.File
 import java.io.IOException
 import java.time.Duration
 import javax.inject.Inject
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import org.junit.Before
@@ -1163,63 +1164,176 @@ class IconActivityTest {
     }
 
     @Test
-    fun sourceSwitch_oneSource_isGone() {
+    fun sources_oneSource_areGone() {
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
-            scenario.onActivity { it.findViewById<View>(R.id.sourceSwitch).visibility shouldBe View.GONE }
+            scenario.onActivity { it.sources().visibility shouldBe View.GONE }
         }
     }
 
     @Test
-    fun sourceSwitch_click_showsTheHomeScreenIconAndSurvivesRecreation() {
-        appIcon.sources = IconSource.entries
+    fun sources_click_showsTheIconAndSurvivesRecreation() {
+        appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.sourceSwitch).visibility shouldBe View.VISIBLE
-                activity.checkedSource() shouldBe "Original"
-                activity.findViewById<View>(R.id.sourceHomeScreen).performClick()
+                activity.sources().visibility shouldBe View.VISIBLE
+                activity.selectedSources() shouldBe listOf("Original")
+                activity.source("Home screen").performClick()
             }
             idleMainLooper()
-            scenario.onActivity { it.checkedSource() shouldBe "Home screen" }
+            scenario.onActivity { it.selectedSources() shouldBe listOf("Home screen") }
             scenario.recreate()
             idleMainLooper()
             scenario.onActivity { activity ->
-                activity.checkedSource() shouldBe "Home screen"
-                activity.findViewById<View>(R.id.sourceOriginal).performClick()
+                activity.selectedSources() shouldBe listOf("Home screen")
+                activity.source("Original").performClick()
             }
             idleMainLooper()
-            scenario.onActivity { it.checkedSource() shouldBe "Original" }
-            appIcon.previewSources shouldBe listOf(IconSource.ORIGINAL, IconSource.HOME_SCREEN, IconSource.ORIGINAL)
+            scenario.onActivity { it.selectedSources() shouldBe listOf("Original") }
+            appIcon.previewSources shouldBe listOf(IconSource.Original, IconSource.HomeScreen, IconSource.Original)
+        }
+    }
+
+    @Test
+    fun sources_ofAnAppWithManyIcons_haveNamesAndShowTheChosenOneInTheMiddle() {
+        appIcon.sources =
+            listOf(IconSource.Current(2), IconSource.Original, IconSource.Round) + List(40) { IconSource.Alternative(it + 3) }
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sourceNames().take(4) shouldBe listOf("Current", "Original", "Round", "Icon 1")
+                activity.sources().scrollToPosition(20)
+            }
+            idleMainLooper()
+            scenario.onActivity { it.source("Icon 18").performClick() }
+            idleMainLooper()
+            scenario.onActivity { it.assertInTheMiddle("Icon 18") }
+            scenario.recreate()
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.selectedSources() shouldBe listOf("Icon 18")
+                activity.assertInTheMiddle("Icon 18")
+            }
+        }
+    }
+
+    private fun IconActivity.assertInTheMiddle(name: String) {
+        val cell = source(name)
+        abs((cell.left + cell.right - sources().width) / 2) shouldBeLessThanOrEqual 1
+    }
+
+    @Test
+    fun sources_appearWithoutMovingThePicture() {
+        appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
+        appIcon.picturesGate = CompletableDeferred()
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            var before = Rect()
+            scenario.onActivity { activity ->
+                activity.sourceNames() shouldBe listOf("Original")
+                before = activity.findViewById<View>(R.id.icon).boundsInWindow()
+                appIcon.picturesGate?.complete(Unit)
+            }
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sourceNames() shouldBe listOf("Original", "Home screen")
+                activity.findViewById<View>(R.id.icon).boundsInWindow() shouldBe before
+            }
+        }
+    }
+
+    @Test
+    fun sources_restoredChoice_isShownInTheMiddleOnceItIsDrawn() {
+        appIcon.sources = listOf(IconSource.Original) + List(20) { IconSource.Alternative(it + 1) }
+        appIcon.picturesGate = CompletableDeferred()
+        ActivityScenario.launch<IconActivity>(appInfoIntent().putExtra("source", IconSource.Alternative(10).key)).use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.selectedSources() shouldBe emptyList()
+                appIcon.picturesGate?.complete(Unit)
+            }
+            idleMainLooper()
+            scenario.onActivity { it.assertInTheMiddle("Icon 10") }
+        }
+    }
+
+    @Test
+    fun sources_choiceGoneBeforeItsLayout_asksForNoMoreLayouts() {
+        appIcon.sources = listOf(IconSource.Original) + List(20) { IconSource.Alternative(it + 1) }
+        appIcon.picturesGate = CompletableDeferred()
+        ActivityScenario.launch<IconActivity>(appInfoIntent().putExtra("source", IconSource.Alternative(20).key)).use { scenario ->
+            idleMainLooper()
+            var layoutsAfterwards = 0
+            scenario.onActivity { activity ->
+                val adapter = activity.sources().adapter as SourceAdapter
+                activity.sources().addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    if (adapter.itemCount > 20) {
+                        adapter.submitList(null)
+                    } else if (adapter.itemCount == 0) {
+                        layoutsAfterwards++
+                    }
+                    check(layoutsAfterwards < 10) { "The row asks for a layout again and again" }
+                }
+                appIcon.picturesGate?.complete(Unit)
+            }
+            repeat(20) { idleMainLooper() }
+            scenario.onActivity { it.sources().adapter?.itemCount shouldBe 0 }
+            layoutsAfterwards shouldBeLessThanOrEqual 2
+        }
+    }
+
+    @Test
+    fun sources_areRadioButtonsInANamedRow() {
+        appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
+        launchWithAppInfo().use { scenario ->
+            idleMainLooper()
+            scenario.onActivity { activity ->
+                activity.sources().contentDescription shouldBe "Icons of the app"
+                val nodes = listOf("Original", "Home screen").map { activity.source(it).createAccessibilityNodeInfo() }
+                nodes.map { it.className } shouldBe List(2) { "android.widget.RadioButton" }
+                nodes.map { it.isCheckable } shouldBe listOf(true, true)
+                nodes.map { it.isChecked } shouldBe listOf(true, false)
+            }
         }
     }
 
     @Test
     @Config(qualifiers = "de", fontScale = 1.5f)
-    fun sourceSwitch_longText_hasEqualHalvesWithoutCutText() {
-        appIcon.sources = IconSource.entries
+    fun sources_longText_isNotCut() {
+        appIcon.sources = listOf(IconSource.HomeScreen, IconSource.Original)
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
-                val halves = listOf(R.id.sourceOriginal, R.id.sourceHomeScreen).map { activity.findViewById<RadioButton>(it) }
-                halves.map { it.text.toString() } shouldBe listOf("Original", "Startbildschirm")
-                halves.map { it.lineCount } shouldBe listOf(1, 1)
-                halves[0].width shouldBe halves[1].width
+                activity.sourceNames() shouldBe listOf("Startbildschirm", "Original")
+                val name = activity.source("Startbildschirm").findViewById<TextView>(R.id.name)
+                name.layout.getEllipsisCount(0) shouldBe 0
+                name.layout.getLineWidth(0).roundToInt() shouldBeLessThanOrEqual name.width
             }
         }
     }
 
     @Test
     @Config(qualifiers = "w640dp-h360dp-land")
-    fun picture_inLandscapeWithTheSourceSwitch_isSmaller() {
-        appIcon.sources = IconSource.entries
-        assertPictureSide(152)
+    fun picture_inLandscapeWithSeveralSources_isSmaller() {
+        appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
+        assertPictureSide(144)
     }
 
-    private fun IconActivity.checkedSource(): String {
-        val switch = findViewById<RadioGroup>(R.id.sourceSwitch)
-        return switch.findViewById<RadioButton>(switch.checkedRadioButtonId).text.toString()
-    }
+    private fun IconActivity.sources(): RecyclerView = findViewById(R.id.sources)
+
+    private fun IconActivity.sourceNames(): List<String> =
+        sources().children.map { it.findViewById<TextView>(R.id.name).text.toString() }.toList()
+
+    private fun IconActivity.source(name: String): View =
+        sources().children.single { it.findViewById<TextView>(R.id.name).text.toString() == name }
+
+    private fun IconActivity.selectedSources(): List<String> =
+        sources()
+            .children
+            .filter { it.isSelected }
+            .map { it.findViewById<TextView>(R.id.name).text.toString() }
+            .toList()
 
     @Test
     fun styleRow_click_selectsTheStyleAndSurvivesRecreation() {
@@ -1301,13 +1415,13 @@ class IconActivityTest {
     @Config(qualifiers = "w360dp-h640dp")
     fun smallScreen_withEveryRow_keepsThePictureGroupFree() {
         appIcon.looks = listOf(IconLook.AUTOMATIC, IconLook.CONTRAST)
-        appIcon.sources = IconSource.entries
+        appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
         userSettings.colorEnabled = true
         launchWithAppInfo().use { scenario ->
             idleMainLooper()
             scenario.onActivity { activity ->
                 val panel = activity.findViewById<View>(R.id.sizePanel).boundsInWindow()
-                activity.findViewById<View>(R.id.sourceSwitch).boundsInWindow().bottom shouldBeLessThanOrEqual panel.top
+                activity.findViewById<View>(R.id.sources).boundsInWindow().bottom shouldBeLessThanOrEqual panel.top
             }
         }
     }

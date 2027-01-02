@@ -22,13 +22,12 @@ import de.lemke.commonutils.di.DefaultDispatcher
 import de.lemke.geticon.data.IconRenderer
 import de.lemke.geticon.data.PackageLookup
 import de.lemke.geticon.domain.model.IconLook
-import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
-/** The original icon of an app. [picture] is null if the icon cannot be drawn. */
+/** The icon of an entry of the app list. [picture] is null if the icon cannot be drawn. */
 data class BatchIcon(
     val picture: Bitmap? = null,
     val looks: List<IconLook> = listOf(IconLook.AUTOMATIC),
@@ -40,22 +39,28 @@ class DrawBatchIconUseCase @Inject constructor(
     private val renderer: IconRenderer,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
 ) {
-    /** Draws the icon of [packageName] in [style]. An icon without colors has only the automatic look. */
+    /**
+     * Draws the original icon of the entry [activityName] of [packageName] in [style].
+     * An icon without colors has only the automatic look.
+     */
     suspend operator fun invoke(
         packageName: String,
+        activityName: String,
         style: IconStyle,
     ): BatchIcon =
         withContext(dispatcher) {
-            runCatchingContained { draw(packageName, style) }.getOrNull() ?: BatchIcon()
+            runCatchingContained { draw(packageName, activityName, style) }.getOrNull() ?: BatchIcon()
         }
 
     private suspend fun draw(
         packageName: String,
+        activityName: String,
         style: IconStyle,
     ): BatchIcon? {
         val applicationInfo = packageLookup.applicationInfo(packageName) ?: return null
-        val icon = renderer.load(applicationInfo, withHomeScreen = false)
-        val looks = if (style.colorEnabled) icon.looks(IconSource.ORIGINAL, style) else listOf(IconLook.AUTOMATIC)
-        return BatchIcon(icon.render(IconSource.ORIGINAL, style), looks)
+        val icon = renderer.load(applicationInfo, activityName, withOthers = false)
+        val source = icon.sources.first()
+        val looks = if (style.colorEnabled) icon.looks(source, style) else listOf(IconLook.AUTOMATIC)
+        return BatchIcon(icon.render(source, style), looks)
     }
 }

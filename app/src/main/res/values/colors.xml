@@ -18,7 +18,6 @@
     <color name="primary_color" tools:ignore="UnusedResources">#94517F</color>
     <color name="primary_color_themed" tools:ignore="UnusedResources">@color/primary_color</color>
     <color name="icon_shape">#D5D2D9</color>
-    <color name="source_switch_track">#E9E7EC</color>
     <color name="size_dot">#77747D</color>
     <color name="size_dot_filled">#CCFFFFFF</color>
     <color name="color_circle_ring">#999999</color>

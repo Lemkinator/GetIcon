@@ -231,12 +231,12 @@ class MainViewModelTest : ShouldSpec(
         should("onAppSelected holds Found with the looked-up ApplicationInfo") {
             val appInfo = installed("com.example.app")
             lookup.applicationInfos["com.example.app"] = appInfo
-            viewModel.onAppSelected("com.example.app")
-            viewModel.appLookup.value shouldBe AppLookup.Found(appInfo)
+            viewModel.onAppSelected("com.example.app", "com.example.app.Main")
+            viewModel.appLookup.value shouldBe AppLookup.Found(appInfo, "com.example.app.Main")
         }
 
         should("onAppSelected holds NotFound for a package that is not installed") {
-            viewModel.onAppSelected("com.example.missing")
+            viewModel.onAppSelected("com.example.missing", "com.example.missing.Main")
             viewModel.appLookup.value shouldBe AppLookup.NotFound
         }
 
@@ -247,17 +247,17 @@ class MainViewModelTest : ShouldSpec(
             lookup.gate = gate
             viewModel.appLookup.test {
                 awaitItem() shouldBe AppLookup.Idle
-                viewModel.onAppSelected("com.example.app")
+                viewModel.onAppSelected("com.example.app", "com.example.app.Main")
                 awaitItem() shouldBe AppLookup.Running
-                viewModel.onAppSelected("com.example.other")
+                viewModel.onAppSelected("com.example.other", "com.example.other.Main")
                 gate.complete(Unit)
-                awaitItem() shouldBe AppLookup.Found(appInfo)
+                awaitItem() shouldBe AppLookup.Found(appInfo, "com.example.app.Main")
             }
             lookup.lookedUpPackages shouldBe listOf("com.example.app")
         }
 
         should("onAppLookupHandled returns to Idle") {
-            viewModel.onAppSelected("com.example.missing")
+            viewModel.onAppSelected("com.example.missing", "com.example.missing.Main")
             viewModel.onAppLookupHandled(AppLookup.NotFound)
             viewModel.appLookup.value shouldBe AppLookup.Idle
         }
@@ -265,9 +265,9 @@ class MainViewModelTest : ShouldSpec(
         should("onAppLookupHandled keeps a result other than the handled one") {
             val appInfo = installed("com.example.app")
             lookup.applicationInfos["com.example.app"] = appInfo
-            viewModel.onAppSelected("com.example.app")
+            viewModel.onAppSelected("com.example.app", "com.example.app.Main")
             viewModel.onAppLookupHandled(AppLookup.NotFound)
-            viewModel.appLookup.value shouldBe AppLookup.Found(appInfo)
+            viewModel.appLookup.value shouldBe AppLookup.Found(appInfo, "com.example.app.Main")
         }
     },
 )

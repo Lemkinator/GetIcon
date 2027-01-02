@@ -143,7 +143,8 @@ class MainActivityTest {
 
     private val lookup =
         FakePackageLookup(context.applicationInfo).apply {
-            installedAppsResult = Result.success(listOf(GridAppDataBuilder(AppInfo(context.packageName, "")).build()))
+            val entry = AppInfo(context.packageName, MainActivity::class.java.name)
+            installedAppsResult = Result.success(listOf(GridAppDataBuilder(entry).build()))
         }
 
     @BindValue
@@ -686,6 +687,7 @@ class MainActivityTest {
                         ApplicationInfo::class.java,
                     )!!
                 extra.packageName shouldBe "com.test"
+                started.intent.getStringExtra(IconActivity.KEY_ACTIVITY_NAME) shouldBe ""
                 ViewModelProvider(activity)[MainViewModel::class.java].apkImport.value shouldBe ApkImport.Idle
             }
         }
@@ -1124,6 +1126,7 @@ class MainActivityTest {
                         ApplicationInfo::class.java,
                     )
                 applicationInfo?.packageName shouldBe activity.packageName
+                started.getStringExtra(IconActivity.KEY_ACTIVITY_NAME) shouldBe MainActivity::class.java.name
             }
             ShadowToast.shownToastCount() shouldBe 0
         }

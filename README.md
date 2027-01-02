@@ -38,7 +38,7 @@ See, style and save the icon of any app, in One UI style.
 ## What it does
 
 - **Pick** an app from your phone, or open an APK file.
-- **Compare** the original icon with the one of your home screen.
+- **Choose** among all icons of an app: the original, the one of your home screen and those you can switch to in the app.
 - **Style** it: shape, size and your own colors.
 - **Save, copy or share** the icon as a picture.
 - **Take many at once**: select several apps and save their icons in one ZIP file.

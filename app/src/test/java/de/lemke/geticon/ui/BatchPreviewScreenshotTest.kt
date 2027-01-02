@@ -115,7 +115,7 @@ class BatchPreviewScreenshotTest {
         labels: List<String> = packageNames.map { "Example App" },
     ) {
         val context = ApplicationProvider.getApplicationContext<HiltTestApplication>()
-        val intent = BatchPreviewActivity.intent(context, packageNames.zip(labels, ::BatchApp))
+        val intent = BatchPreviewActivity.intent(context, packageNames.zip(labels) { app, label -> BatchApp(app, "$app.Main", label) })
         ActivityScenario.launch<BatchPreviewActivity>(intent).use { scenario ->
             idleMainLooper()
             scenario.onActivity {
