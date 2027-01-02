@@ -198,6 +198,27 @@ class AppIconSourcesTest {
     }
 
     @Test
+    fun offersTheRoundIconOfTheAppForAnEntryWithoutOne() =
+        runTest {
+            roundIcon(appRound = Color.BLUE, entryRound = 0) shouldBe Color.BLUE
+            roundIcon(appRound = Color.BLUE, entryRound = Color.GREEN) shouldBe Color.GREEN
+            roundIcon(appRound = Color.RED, entryRound = 0) shouldBe null
+            roundIcon(appRound = 0, entryRound = 0) shouldBe null
+        }
+
+    /** The color of the round icon in the row of an app with a red icon that its entry repeats; each color is the ID of its icon. */
+    private suspend fun roundIcon(
+        appRound: Int,
+        entryRound: Int,
+    ): Int? {
+        val ids = ManifestIcons(IconIds(Color.RED, appRound), mapOf(ENTRY to IconIds(Color.RED, entryRound)))
+        val originals = OriginalIcons(ids) { color -> LoadedIcon(ColorDrawable(color), density = 4f) }
+        val others = renderer.otherIcons(originals, ENTRY, Original, loadPhoneArtwork = null)
+        val icon = iconOf(FlatArtwork(ColorDrawable(Color.RED)), others)
+        return if (Round in icon.different()) icon.centerColor(Round) else null
+    }
+
+    @Test
     fun namesAnEntryWithACopyOfTheOriginalAsTheOriginal() =
         runTest {
             val icon = renderer.load(app, COPY_ENTRY)
@@ -236,7 +257,12 @@ class AppIconSourcesTest {
     private fun iconOf(
         original: IconArtwork,
         vararg others: Pair<IconSource, () -> IconArtwork?>,
-    ) = DefaultAppIcon(Original to original, SIZE, isPlaceholder = false, UnconfinedTestDispatcher(), mapOf(*others))
+    ) = iconOf(original, mapOf(*others))
+
+    private fun iconOf(
+        original: IconArtwork,
+        others: Map<IconSource, () -> IconArtwork?>,
+    ) = DefaultAppIcon(Original to original, SIZE, isPlaceholder = false, UnconfinedTestDispatcher(), others)
 
     /** Runs out of memory on a canvas that is wider than [largestSide]. */
     private class FailingDrawable(private val largestSide: Int) : ColorDrawable(Color.GREEN) {

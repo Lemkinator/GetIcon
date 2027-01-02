@@ -109,7 +109,7 @@ class DefaultIconRenderer @Inject constructor(
             .getOrNull()
 
     /** The round icon stands before the one of the phone, which looks the same on phones with round icons, but is less sharp. */
-    private fun otherIcons(
+    internal fun otherIcons(
         originals: OriginalIcons,
         activityName: String,
         default: IconSource,
@@ -117,12 +117,13 @@ class DefaultIconRenderer @Inject constructor(
     ): Map<IconSource, () -> IconArtwork?> {
         val ids = originals.ids
         val entry = ids.of(activityName)
+        val round = if (entry.round != 0) entry.round else ids.application.round
         val load = { id: Int -> originals.load(id)?.let(::artworkOf) }
         return buildMap {
             if (default != IconSource.Original) this[IconSource.Original] = { load(ids.application.icon) }
-            if (entry.round != 0) this[IconSource.Round] = { load(entry.round) }
+            if (round != 0) this[IconSource.Round] = { load(round) }
             if (loadPhoneArtwork != null) this[IconSource.HomeScreen] = loadPhoneArtwork
-            for ((id, number) in ids.numbers - setOf(entry.icon, ids.application.icon, entry.round)) {
+            for ((id, number) in ids.numbers - setOf(entry.icon, ids.application.icon, round)) {
                 this[IconSource.Alternative(number)] = { load(id) }
             }
         }
