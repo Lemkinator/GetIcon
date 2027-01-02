@@ -32,6 +32,7 @@ import android.util.DisplayMetrics.DENSITY_XXXHIGH
 import android.util.Log
 import androidx.core.content.res.use
 import dagger.hilt.android.qualifiers.ApplicationContext
+import de.lemke.geticon.domain.model.IconSource
 import java.io.IOException
 import javax.inject.Inject
 import org.xmlpull.v1.XmlPullParser
@@ -47,6 +48,12 @@ internal class LoadedIcon(
 )
 
 private fun Drawable.platformThemedLayer(): Drawable? = if (SDK_INT >= TIRAMISU && this is AdaptiveIconDrawable) monochrome else null
+
+internal fun LoadedIcon.toArtwork(): IconArtwork =
+    when (val picture = drawable.mutate()) {
+        is AdaptiveIconDrawable -> layeredArtworkOf(picture, themedLayer, density)
+        else -> FlatArtwork(picture)
+    }
 
 /** The resources of an icon and of its version for round icons, 0 for none. */
 internal data class IconIds(
@@ -69,6 +76,9 @@ internal class ManifestIcons(
 
     /** The icons of the entry that opens [activityName], or those of the app if it has no such entry. */
     fun of(activityName: String): IconIds = launcher[activityName] ?: application
+
+    /** The round icon of the entry that opens [activityName], or that of the app if the entry has none. */
+    fun roundOf(activityName: String): Int = of(activityName).round.takeIf { it != 0 } ?: application.round
 }
 
 /** Collects the icons of the launcher entries in the order of the manifest, in which an alias comes after its target. */
@@ -120,6 +130,28 @@ internal class OriginalIcons(
     /** Loads the icon [iconId], or returns null when it is 0 or does not load. */
     fun load(iconId: Int): LoadedIcon? =
         if (iconId == 0) null else runCatching { loadIcon(iconId) }.onFailure { Log.w(TAG, "No icon $iconId", it) }.getOrNull()
+
+    fun artwork(iconId: Int): IconArtwork? = load(iconId)?.toArtwork()
+
+    /** The icon of the entry [activityName], named as the original of the app if it looks like that one or cannot be drawn. */
+    fun defaultIcon(activityName: String): Pair<IconSource, IconArtwork>? {
+        val entry = ids.of(activityName).icon
+        val application = ids.application.icon
+        if (entry == application) return artwork(application)?.let { IconSource.Original to it }
+        val original = comparedIcon(application)
+        val current = comparedIcon(entry)
+        return when {
+            current == null -> original?.let { (artwork) -> IconSource.Original to artwork }
+            original != null && !current.second.differsFrom(original.second, SAME_DENSITY_SHARE) -> IconSource.Original to original.first
+            else -> IconSource.Current(ids.numbers.getValue(entry)) to current.first
+        }
+    }
+
+    /** Loads and draws the icon [iconId], or returns null when one of both fails. */
+    private fun comparedIcon(iconId: Int): Pair<IconArtwork, ComparedPicture>? =
+        runCatching { artwork(iconId)?.let { it to ComparedPicture(it) } }
+            .onFailure { Log.w(TAG, "Icon $iconId cannot be drawn", it) }
+            .getOrNull()
 }
 
 private const val TAG = "OriginalIconLoader"

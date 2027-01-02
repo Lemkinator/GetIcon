@@ -83,6 +83,14 @@ class OriginalIconLoaderTest {
     }
 
     @Test
+    fun takesTheRoundIconOfTheAppForAnEntryWithoutOne() {
+        val icons = ManifestIcons(APP_ICONS, mapOf("Own" to ENTRY_ICONS, "None" to IconIds(APP_ICONS.icon, round = 0)))
+        icons.roundOf("Own") shouldBe ENTRY_ICONS.round
+        icons.roundOf("None") shouldBe APP_ICONS.round
+        icons.roundOf("Unknown") shouldBe APP_ICONS.round
+    }
+
+    @Test
     fun givesAnAliasWithoutIconThatOfItsTarget() {
         val icons = LauncherIcons("com.example", APP_ICONS)
         icons.openComponent(".Main", target = null, ENTRY_ICONS)

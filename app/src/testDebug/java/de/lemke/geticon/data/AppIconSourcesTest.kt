@@ -184,38 +184,11 @@ class AppIconSourcesTest {
         val ids = ManifestIcons(IconIds(APP_ICON, round = 0), mapOf(ENTRY to IconIds(ENTRY_ICON, round = 0)))
         val originals =
             OriginalIcons(ids) { id ->
-                val picture =
-                    if (id in
-                        failing
-                    ) {
-                        FailingDrawable(largestSide = 0)
-                    } else {
-                        ColorDrawable(if (id == APP_ICON) Color.RED else BLUE)
-                    }
+                val color = if (id == APP_ICON) Color.RED else BLUE
+                val picture = if (id in failing) FailingDrawable(largestSide = 0) else ColorDrawable(color)
                 LoadedIcon(picture, density = 4f)
             }
-        return renderer.defaultIcon(originals, ENTRY)?.first
-    }
-
-    @Test
-    fun offersTheRoundIconOfTheAppForAnEntryWithoutOne() =
-        runTest {
-            roundIcon(appRound = Color.BLUE, entryRound = 0) shouldBe Color.BLUE
-            roundIcon(appRound = Color.BLUE, entryRound = Color.GREEN) shouldBe Color.GREEN
-            roundIcon(appRound = Color.RED, entryRound = 0) shouldBe null
-            roundIcon(appRound = 0, entryRound = 0) shouldBe null
-        }
-
-    /** The color of the round icon in the row of an app with a red icon that its entry repeats; each color is the ID of its icon. */
-    private suspend fun roundIcon(
-        appRound: Int,
-        entryRound: Int,
-    ): Int? {
-        val ids = ManifestIcons(IconIds(Color.RED, appRound), mapOf(ENTRY to IconIds(Color.RED, entryRound)))
-        val originals = OriginalIcons(ids) { color -> LoadedIcon(ColorDrawable(color), density = 4f) }
-        val others = renderer.otherIcons(originals, ENTRY, Original, loadPhoneArtwork = null)
-        val icon = iconOf(FlatArtwork(ColorDrawable(Color.RED)), others)
-        return if (Round in icon.different()) icon.centerColor(Round) else null
+        return originals.defaultIcon(ENTRY)?.first
     }
 
     @Test
@@ -257,12 +230,7 @@ class AppIconSourcesTest {
     private fun iconOf(
         original: IconArtwork,
         vararg others: Pair<IconSource, () -> IconArtwork?>,
-    ) = iconOf(original, mapOf(*others))
-
-    private fun iconOf(
-        original: IconArtwork,
-        others: Map<IconSource, () -> IconArtwork?>,
-    ) = DefaultAppIcon(Original to original, SIZE, isPlaceholder = false, UnconfinedTestDispatcher(), others)
+    ) = DefaultAppIcon(Original to original, SIZE, isPlaceholder = false, UnconfinedTestDispatcher(), mapOf(*others))
 
     /** Runs out of memory on a canvas that is wider than [largestSide]. */
     private class FailingDrawable(private val largestSide: Int) : ColorDrawable(Color.GREEN) {
