@@ -173,6 +173,31 @@ class AppIconSourcesTest {
         }
 
     @Test
+    fun startsWithTheIconThatDrawsWhenTheOtherOneFails() {
+        defaultSource(failing = setOf(ENTRY_ICON)) shouldBe Original
+        defaultSource(failing = setOf(APP_ICON)) shouldBe IconSource.Current(1)
+        defaultSource(failing = setOf(APP_ICON, ENTRY_ICON)) shouldBe null
+        defaultSource(failing = emptySet()) shouldBe IconSource.Current(1)
+    }
+
+    private fun defaultSource(failing: Set<Int>): IconSource? {
+        val ids = ManifestIcons(IconIds(APP_ICON, round = 0), mapOf(ENTRY to IconIds(ENTRY_ICON, round = 0)))
+        val originals =
+            OriginalIcons(ids) { id ->
+                val picture =
+                    if (id in
+                        failing
+                    ) {
+                        FailingDrawable(largestSide = 0)
+                    } else {
+                        ColorDrawable(if (id == APP_ICON) Color.RED else BLUE)
+                    }
+                LoadedIcon(picture, density = 4f)
+            }
+        return renderer.defaultIcon(originals, ENTRY)?.first
+    }
+
+    @Test
     fun namesAnEntryWithACopyOfTheOriginalAsTheOriginal() =
         runTest {
             val icon = renderer.load(app, COPY_ENTRY)
@@ -223,6 +248,8 @@ class AppIconSourcesTest {
 
     private companion object {
         const val DIFFERENT_PICTURES = 3
+        const val APP_ICON = 1
+        const val ENTRY_ICON = 2
         const val SIZE = 64
         val LAST = Alternative(number = 4)
         const val SMALL_SIZE = 48

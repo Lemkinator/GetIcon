@@ -57,7 +57,7 @@ internal data class IconIds(
 /** The icons that an app names in its manifest. [launcher] holds those of its entries in the app list, also switched off ones. */
 internal class ManifestIcons(
     val application: IconIds,
-    val launcher: Map<String?, IconIds>,
+    val launcher: Map<String, IconIds>,
 ) {
     /** The different icons of the entries with their numbers from 1, in the order of the manifest. */
     val numbers: Map<Int, Int> =
@@ -76,30 +76,36 @@ internal class LauncherIcons(
     private val packageName: String,
     private val application: IconIds,
 ) {
-    private val components = mutableMapOf<String?, IconIds>()
-    private val launcher = mutableMapOf<String?, IconIds>()
-    private var lastName: String? = null
+    private val components = mutableMapOf<String, IconIds>()
+    private val launcher = mutableMapOf<String, IconIds>()
+    private var openName: String? = null
 
-    val icons: Map<String?, IconIds> get() = launcher
+    val icons: Map<String, IconIds> get() = launcher
 
     /** Adds an activity, or an alias with its [target]. Without an own icon it has that of its target, or else that of the app. */
-    fun addComponent(
+    fun openComponent(
         name: String?,
         target: String?,
         icons: IconIds,
     ) {
-        lastName = fullNameOf(name)
-        components[lastName] = if (icons.icon != 0) icons else components[fullNameOf(target)] ?: application
+        val fullName = name?.let(::fullNameOf)
+        if (fullName != null) components[fullName] = if (icons.icon != 0) icons else iconsOf(target)
+        openName = fullName
     }
 
-    /** Marks the last component as an entry of the app list. */
+    /** Marks the open component as an entry of the app list. Services and queries of other apps can name the same category. */
     fun markLauncher() {
-        launcher[lastName] = components.getValue(lastName)
+        openName?.let { launcher[it] = components.getValue(it) }
     }
 
-    private fun fullNameOf(name: String?): String? =
+    fun closeComponent() {
+        openName = null
+    }
+
+    private fun iconsOf(target: String?): IconIds = target?.let { components[fullNameOf(it)] } ?: application
+
+    private fun fullNameOf(name: String): String =
         when {
-            name == null -> null
             name.startsWith('.') -> packageName + name
             '.' !in name -> "$packageName.$name"
             else -> name
@@ -183,7 +189,7 @@ class OriginalIconLoader @Inject constructor(
         }
     }
 
-    private fun Resources.iconsIn(
+    internal fun Resources.iconsIn(
         manifest: XmlResourceParser,
         packageName: String,
     ): ManifestIcons? {
@@ -193,10 +199,12 @@ class OriginalIconLoader @Inject constructor(
         val application = manifest.iconIds(this)
         val launcher = LauncherIcons(packageName, application)
         while (manifest.next() != XmlPullParser.END_DOCUMENT) {
-            if (manifest.eventType != XmlPullParser.START_TAG) continue
             val tag = manifest.name
-            if (tag == "activity" || tag == "activity-alias") {
-                launcher.addComponent(
+            val isComponent = tag == "activity" || tag == "activity-alias"
+            if (manifest.eventType == XmlPullParser.END_TAG && isComponent) launcher.closeComponent()
+            if (manifest.eventType != XmlPullParser.START_TAG) continue
+            if (isComponent) {
+                launcher.openComponent(
                     name = manifest.text(this, android.R.attr.name),
                     target = manifest.text(this, android.R.attr.targetActivity),
                     icons = manifest.iconIds(this),

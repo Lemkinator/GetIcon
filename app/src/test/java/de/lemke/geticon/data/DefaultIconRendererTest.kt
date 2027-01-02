@@ -219,14 +219,16 @@ class DefaultIconRendererTest {
             .also { runBlocking { render(Original, style) }.compress(Bitmap.CompressFormat.PNG, 100, it) }
             .toByteArray()
 
+    private fun compared(icon: Drawable) = ComparedPicture(FlatArtwork(icon))
+
     @Test
     fun `an icon on a white or a black ground differs from the same icon on none`() {
         val mark = disc(Color.RED, 0.3f)
         for (ground in listOf(Color.WHITE, Color.BLACK)) {
             withClue(Integer.toHexString(ground)) {
-                val grounded = FlatArtwork(flatIcon(ColorDrawable(ground), mark))
-                grounded.differsFrom(FlatArtwork(flatIcon(mark)), OTHER_DENSITY_SHARE) shouldBe true
-                grounded.differsFrom(FlatArtwork(flatIcon(ColorDrawable(ground), mark)), OTHER_DENSITY_SHARE) shouldBe false
+                val grounded = compared(flatIcon(ColorDrawable(ground), mark))
+                grounded.differsFrom(compared(flatIcon(mark)), OTHER_DENSITY_SHARE) shouldBe true
+                grounded.differsFrom(compared(flatIcon(ColorDrawable(ground), mark)), OTHER_DENSITY_SHARE) shouldBe false
             }
         }
     }
@@ -235,7 +237,7 @@ class DefaultIconRendererTest {
     fun `an icon with soft edges does not differ from its picture for another density`() {
         for (color in listOf(Color.WHITE, Color.BLACK, Color.RED)) {
             withClue(Integer.toHexString(color)) {
-                FlatArtwork(softDisc(192, color)).differsFrom(FlatArtwork(softDisc(72, color)), OTHER_DENSITY_SHARE) shouldBe false
+                compared(softDisc(192, color)).differsFrom(compared(softDisc(72, color)), OTHER_DENSITY_SHARE) shouldBe false
             }
         }
     }

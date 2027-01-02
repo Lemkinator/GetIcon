@@ -76,23 +76,39 @@ class OriginalIconLoaderTest {
     fun completesShortNamesLikeThePhone() {
         val icons = LauncherIcons("com.example", APP_ICONS)
         for (name in listOf(".Main", "Short", "com.other.Main", null)) {
-            icons.addComponent(name, target = null, ENTRY_ICONS)
+            icons.openComponent(name, target = null, ENTRY_ICONS)
             icons.markLauncher()
         }
-        icons.icons.keys shouldBe setOf("com.example.Main", "com.example.Short", "com.other.Main", null)
+        icons.icons.keys shouldBe setOf("com.example.Main", "com.example.Short", "com.other.Main")
     }
 
     @Test
     fun givesAnAliasWithoutIconThatOfItsTarget() {
         val icons = LauncherIcons("com.example", APP_ICONS)
-        icons.addComponent(".Main", target = null, ENTRY_ICONS)
-        icons.addComponent(".Plain", target = null, IconIds(icon = 0, round = 0))
-        for ((name, target) in listOf(".Alias" to "com.example.Main", ".PlainAlias" to ".Plain")) {
-            icons.addComponent(name, target, IconIds(icon = 0, round = 0))
+        icons.openComponent(".Main", target = null, ENTRY_ICONS)
+        icons.openComponent(".Plain", target = null, IconIds(icon = 0, round = 0))
+        for ((name, target) in listOf(".Alias" to "com.example.Main", ".PlainAlias" to ".Plain", ".LostAlias" to ".Gone")) {
+            icons.openComponent(name, target, IconIds(icon = 0, round = 0))
             icons.markLauncher()
         }
-        icons.icons shouldBe mapOf("com.example.Alias" to ENTRY_ICONS, "com.example.PlainAlias" to APP_ICONS)
+        icons.icons shouldBe
+            mapOf("com.example.Alias" to ENTRY_ICONS, "com.example.PlainAlias" to APP_ICONS, "com.example.LostAlias" to APP_ICONS)
     }
+
+    @Test
+    fun takesOnlyTheLauncherCategoriesOfActivities() {
+        iconsIn(R.xml.test_manifest_launcher_categories).launcher.keys shouldBe setOf("com.example.Main")
+    }
+
+    @Test
+    fun keepsTheIconOfAnAppWithoutActivityThatAsksForLauncherEntries() {
+        val icons = iconsIn(R.xml.test_manifest_without_activity)
+        icons.application.icon shouldBe R.drawable.test_icon_launcher_copy
+        icons.launcher shouldBe emptyMap()
+    }
+
+    private fun iconsIn(manifestId: Int): ManifestIcons =
+        with(loader) { context.resources.iconsIn(context.resources.getXml(manifestId), "com.example") }.shouldNotBeNull()
 
     @Test
     fun readsTheTargetOfAnAliasWithoutIconFromTheManifest() {

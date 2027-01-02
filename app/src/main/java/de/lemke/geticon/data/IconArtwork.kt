@@ -84,16 +84,11 @@ private fun IconArtwork.drawnInShape(
         restore()
     }
 
-/** Whether the pictures differ in more than [share], on a white or on a black ground: one ground alone hides a part. */
-internal fun IconArtwork.differsFrom(
-    other: IconArtwork,
-    share: Double,
-): Boolean = ComparedPicture(this).differsFrom(ComparedPicture(other), share)
-
 /** The pixels of an icon to compare with those of another one. */
 internal class ComparedPicture(artwork: IconArtwork) {
     private val pixels = artwork.comparedPicture().let { picture -> listOf(Color.WHITE, Color.BLACK).map(picture::pixelsOver) }
 
+    /** Whether the pictures differ in more than [share], on a white or on a black ground: one ground alone hides a part. */
     fun differsFrom(
         other: ComparedPicture,
         share: Double,

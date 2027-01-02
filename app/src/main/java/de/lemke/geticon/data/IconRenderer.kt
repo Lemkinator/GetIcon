@@ -82,22 +82,31 @@ class DefaultIconRenderer @Inject constructor(
             }
         }
 
-    /** The original icon of the entry [activityName], named as the original of the app if it looks like that one. */
-    private fun defaultIcon(
+    /** The original icon of the entry [activityName], named as the original of the app if it looks like that one or cannot be drawn. */
+    internal fun defaultIcon(
         originals: OriginalIcons,
         activityName: String,
     ): Pair<IconSource, IconArtwork>? {
         val entry = originals.ids.of(activityName).icon
         val application = originals.ids.application.icon
-        val original = originals.load(application)?.let(::artworkOf)
-        val current = if (entry == application) null else originals.load(entry)?.let(::artworkOf)
-        val isOwn = current != null && listOfNotNull(original).all { current.differsFrom(it, SAME_DENSITY_SHARE) }
-        return if (isOwn) {
-            IconSource.Current(originals.ids.numbers.getValue(entry)) to current
-        } else {
-            original?.let { IconSource.Original to it }
+        if (entry == application) return originals.load(application)?.let { IconSource.Original to artworkOf(it) }
+        val original = comparedIcon(originals, application)
+        val current = comparedIcon(originals, entry)
+        return when {
+            current == null -> original?.let { (artwork) -> IconSource.Original to artwork }
+            original != null && !current.second.differsFrom(original.second, SAME_DENSITY_SHARE) -> IconSource.Original to original.first
+            else -> IconSource.Current(originals.ids.numbers.getValue(entry)) to current.first
         }
     }
+
+    /** Loads and draws the icon [iconId], or returns null when one of both fails. */
+    private fun comparedIcon(
+        originals: OriginalIcons,
+        iconId: Int,
+    ): Pair<IconArtwork, ComparedPicture>? =
+        runCatching { originals.load(iconId)?.let { icon -> artworkOf(icon).let { it to ComparedPicture(it) } } }
+            .onFailure { Log.w("DefaultIconRenderer", "Icon $iconId cannot be drawn", it) }
+            .getOrNull()
 
     /** The round icon stands before the one of the phone, which looks the same on phones with round icons, but is less sharp. */
     private fun otherIcons(
