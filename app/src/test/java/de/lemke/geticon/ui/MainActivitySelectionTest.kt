@@ -90,7 +90,7 @@ class MainActivitySelectionTest {
         FakePackageLookup().apply {
             val apps = listOf("com.a" to "Camera", "com.b" to "Browser", "com.c" to "Clock")
             installedAppsResult =
-                Result.success(apps.map { (name, label) -> GridAppDataBuilder(AppInfo(name, "")).setLabel(label).build() })
+                Result.success(apps.map { (name, label) -> GridAppDataBuilder(AppInfo(name, "$name.Main")).setLabel(label).build() })
         }
 
     @BindValue
@@ -341,13 +341,14 @@ class MainActivitySelectionTest {
     fun `an app without a label in a restored selection goes to the preview with its package as the name`() {
         val (saved, _) = selectAndLeave(position = 1)
         (packageLookup as FakePackageLookup).installedAppsResult =
-            Result.success(listOf(GridAppDataBuilder(AppInfo("com.a", "")).build()))
+            Result.success(listOf(GridAppDataBuilder(AppInfo("com.a", "com.a.Main")).build()))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup(saved)
         try {
             idleMainLooper()
             controller.get().clickView(R.id.menu_item_save_icons)
             val preview = shadowOf(controller.get()).nextStartedActivityForResult.intent
             preview.getStringArrayListExtra(BatchPreviewActivity.KEY_LABELS) shouldBe listOf("com.a")
+            preview.getStringArrayListExtra(BatchPreviewActivity.KEY_ACTIVITY_NAMES) shouldBe listOf("com.a.Main")
         } finally {
             controller.destroy()
         }

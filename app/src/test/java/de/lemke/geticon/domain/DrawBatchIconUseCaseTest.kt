@@ -43,30 +43,35 @@ class DrawBatchIconUseCaseTest : ShouldSpec(
         lateinit var drawIcon: DrawBatchIconUseCase
 
         beforeEach {
-            icon = FakeAppIcon(picture).apply { looks = bothLooks }
+            icon =
+                FakeAppIcon(picture).apply {
+                    looks = bothLooks
+                    sources = listOf(IconSource.HomeScreen)
+                }
             val lookup = FakePackageLookup(ApplicationInfo().apply { packageName = "com.a" })
             renderer = FakeIconRenderer(icon)
             drawIcon = DrawBatchIconUseCase(lookup, renderer, UnconfinedTestDispatcher())
         }
 
-        should("draw the original icon in the style and name its looks") {
-            drawIcon("com.a", style) shouldBe BatchIcon(picture, bothLooks)
+        should("draw the icon of the app list in the style and name its looks") {
+            drawIcon("com.a", "com.a.Main", style) shouldBe BatchIcon(picture, bothLooks)
             icon.renders shouldBe listOf(style)
-            icon.renderSources shouldBe listOf(IconSource.ORIGINAL)
-            renderer.loadedWithHomeScreen shouldBe listOf(false)
+            icon.renderSources shouldBe listOf(IconSource.HomeScreen)
+            renderer.loadedActivities shouldBe listOf("com.a.Main")
+            renderer.loadedWithOthers shouldBe listOf(false)
         }
 
         should("name only the automatic look without colors") {
-            drawIcon("com.a", style.copy(colorEnabled = false)) shouldBe BatchIcon(picture, listOf(IconLook.AUTOMATIC))
+            drawIcon("com.a", "com.a.Main", style.copy(colorEnabled = false)) shouldBe BatchIcon(picture, listOf(IconLook.AUTOMATIC))
         }
 
         should("return no picture for an app that is gone") {
-            drawIcon("com.gone", style) shouldBe BatchIcon(picture = null, listOf(IconLook.AUTOMATIC))
+            drawIcon("com.gone", "com.gone.Main", style) shouldBe BatchIcon(picture = null, listOf(IconLook.AUTOMATIC))
         }
 
         should("return no picture for an icon that cannot be drawn") {
             icon.failure = IOException("test")
-            drawIcon("com.a", style) shouldBe BatchIcon(picture = null, listOf(IconLook.AUTOMATIC))
+            drawIcon("com.a", "com.a.Main", style) shouldBe BatchIcon(picture = null, listOf(IconLook.AUTOMATIC))
         }
     },
 )

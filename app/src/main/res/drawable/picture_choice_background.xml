@@ -22,16 +22,5 @@
             <solid android:color="@android:color/white" />
         </shape>
     </item>
-    <item>
-        <selector>
-            <item android:state_selected="true">
-                <shape>
-                    <corners android:radius="18dp" />
-                    <stroke
-                        android:width="2.5dp"
-                        android:color="?colorPrimary" />
-                </shape>
-            </item>
-        </selector>
-    </item>
+    <item android:drawable="@drawable/picture_choice_ring" />
 </ripple>

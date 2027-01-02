@@ -60,7 +60,7 @@ sealed interface ApkImport {
     data object Invalid : Result
 }
 
-/** The lookup of a picked app. The activity acts on a [Result] and then reports it handled. */
+/** The lookup of a picked entry of the app list. The activity acts on a [Result] and then reports it handled. */
 sealed interface AppLookup {
     sealed interface Result : AppLookup
 
@@ -68,7 +68,10 @@ sealed interface AppLookup {
 
     data object Running : AppLookup
 
-    data class Found(val applicationInfo: ApplicationInfo) : Result
+    data class Found(
+        val applicationInfo: ApplicationInfo,
+        val activityName: String,
+    ) : Result
 
     data object NotFound : Result
 }
@@ -109,11 +112,14 @@ class MainViewModel @Inject constructor(
         installedApps.update { if (it is InstalledApps.Failed) InstalledApps.Failed(handled = true) else it }
     }
 
-    fun onAppSelected(packageName: String) {
+    fun onAppSelected(
+        packageName: String,
+        activityName: String,
+    ) {
         if (appLookup.value == AppLookup.Running) return
         appLookup.value = AppLookup.Running
         viewModelScope.launch {
-            appLookup.value = getApplicationInfo(packageName)?.let(AppLookup::Found) ?: AppLookup.NotFound
+            appLookup.value = getApplicationInfo(packageName)?.let { AppLookup.Found(it, activityName) } ?: AppLookup.NotFound
         }
     }
 

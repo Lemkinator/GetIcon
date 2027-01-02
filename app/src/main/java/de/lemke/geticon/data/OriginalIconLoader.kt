@@ -17,6 +17,7 @@
 package de.lemke.geticon.data
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.res.AssetManager
 import android.content.res.Configuration
@@ -47,16 +48,44 @@ internal class LoadedIcon(
 
 private fun Drawable.platformThemedLayer(): Drawable? = if (SDK_INT >= TIRAMISU && this is AdaptiveIconDrawable) monochrome else null
 
-/** Loads the icon an app ships in its manifest, without the density, round icon or theme pack of this phone. */
+/** The resources of an icon and of its version for round icons, 0 for none. */
+internal data class IconIds(
+    val icon: Int,
+    val round: Int,
+)
+
+/** The icons that an app names in its manifest. [launcher] holds those of its entries in the app list, also switched off ones. */
+internal class ManifestIcons(
+    val application: IconIds,
+    val launcher: Map<String?, IconIds>,
+) {
+    /** The icons of the entry that opens [activityName], or those of the app if it has no such entry. */
+    fun of(activityName: String): IconIds = launcher[activityName] ?: application
+}
+
+/** The original icons of an app, which [loadIcon] takes from its resources. */
+internal class OriginalIcons(
+    val ids: ManifestIcons,
+    private val loadIcon: (iconId: Int) -> LoadedIcon?,
+) {
+    /** Loads the icon [iconId], or returns null when it is 0 or does not load. */
+    fun load(iconId: Int): LoadedIcon? =
+        if (iconId == 0) null else runCatching { loadIcon(iconId) }.onFailure { Log.w(TAG, "No icon $iconId", it) }.getOrNull()
+}
+
+private const val TAG = "OriginalIconLoader"
+
+/** Loads the icons an app ships in its manifest, without the density, round icon or theme pack of this phone. */
 class OriginalIconLoader @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
-    /** Loads the original icon of [applicationInfo], or returns null when the app has none that loads. */
-    internal fun load(applicationInfo: ApplicationInfo): LoadedIcon? =
+    /** Reads the manifest of [applicationInfo]. An app whose resources do not open has no icons. */
+    internal fun open(applicationInfo: ApplicationInfo): OriginalIcons =
         runCatching {
             val resources = resourcesOf(applicationInfo)
-            load(resources, iconId(applicationInfo, resources))
-        }.onFailure { Log.w(TAG, "No original icon for ${applicationInfo.packageName}", it) }.getOrNull()
+            OriginalIcons(icons(applicationInfo, resources)) { load(resources, it) }
+        }.onFailure { Log.w(TAG, "No original icons for ${applicationInfo.packageName}", it) }
+            .getOrDefault(OriginalIcons(ManifestIcons(IconIds(icon = 0, round = 0), emptyMap())) { null })
 
     /**
      * The resources of [applicationInfo] on a screen with the highest density. A higher density for the bitmaps alone does not fit
@@ -72,15 +101,21 @@ class OriginalIconLoader @Inject constructor(
         }
     }
 
-    /** Returns the icon the manifest names; [ApplicationInfo.icon] holds the round icon on phones with round icons. */
-    internal fun iconId(
+    /** Returns the icons the manifest names; [ApplicationInfo.icon] holds the round icon on phones with round icons. */
+    internal fun icons(
         applicationInfo: ApplicationInfo,
         resources: Resources,
-    ): Int =
-        resources.assets
-            .manifests()
-            .map { manifest -> manifest.use { resources.iconIdIn(it, applicationInfo.packageName) } }
-            .firstOrNull { it != 0 } ?: applicationInfo.icon
+    ): ManifestIcons {
+        val manifests =
+            resources.assets
+                .manifests()
+                .mapNotNull { manifest -> manifest.use { resources.iconsIn(it, applicationInfo.packageName) } }
+                .toList()
+        return ManifestIcons(
+            application = manifests.map { it.application }.firstOrNull { it.icon != 0 } ?: IconIds(applicationInfo.icon, round = 0),
+            launcher = manifests.map { it.launcher }.fold(emptyMap()) { all, launcher -> all + launcher },
+        )
+    }
 
     /** Loads the icon [iconId] at the highest density. */
     internal fun load(
@@ -105,15 +140,35 @@ class OriginalIconLoader @Inject constructor(
         }
     }
 
-    private fun Resources.iconIdIn(
+    private fun Resources.iconsIn(
         manifest: XmlResourceParser,
         packageName: String,
-    ): Int {
+    ): ManifestIcons? {
         manifest.skipTo("manifest")
-        if (manifest.getAttributeValue(null, "package") != packageName) return 0
+        if (manifest.getAttributeValue(null, "package") != packageName) return null
         manifest.skipTo("application")
-        return manifest.resourceId(this, android.R.attr.icon)
+        val application = manifest.iconIds(this)
+        val launcher = mutableMapOf<String?, IconIds>()
+        var activityName: String? = null
+        var activityIcons = application
+        while (manifest.next() != XmlPullParser.END_DOCUMENT) {
+            if (manifest.eventType != XmlPullParser.START_TAG) continue
+            val tag = manifest.name
+            if (tag == "activity" || tag == "activity-alias") {
+                activityName = manifest.nameAttribute(this)
+                activityIcons = manifest.iconIds(this).takeIf { it.icon != 0 } ?: application
+            } else if (tag == "category" && manifest.nameAttribute(this) == Intent.CATEGORY_LAUNCHER) {
+                launcher[activityName] = activityIcons
+            }
+        }
+        return ManifestIcons(application, launcher)
     }
+
+    private fun XmlResourceParser.iconIds(resources: Resources) =
+        IconIds(resourceId(resources, android.R.attr.icon), resourceId(resources, android.R.attr.roundIcon))
+
+    private fun XmlResourceParser.nameAttribute(resources: Resources): String? =
+        resources.obtainAttributes(this, intArrayOf(android.R.attr.name)).use { it.getString(0) }
 
     private fun Resources.themedLayerOf(iconId: Int): Drawable? =
         runCatching {
@@ -142,8 +197,4 @@ class OriginalIconLoader @Inject constructor(
         resources: Resources,
         attribute: Int,
     ): Int = resources.obtainAttributes(this, intArrayOf(attribute)).use { it.getResourceId(0, 0) }
-
-    private companion object {
-        const val TAG = "OriginalIconLoader"
-    }
 }

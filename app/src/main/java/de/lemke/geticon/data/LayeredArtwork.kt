@@ -67,11 +67,14 @@ internal class LayeredArtwork(
     private val foreground: IconLayer,
     themedLayer: IconLayer? = null,
 ) : IconArtwork {
-    private val untinted = foreground.withoutTint()
-    private val mark = if (themedLayer == null) untinted else themedLayer.withoutTint()
-    private val tones = iconLooksOf(background.analysisPixels(), untinted.analysisPixels(), themedLayer?.let { mark.analysisPixels() })
-    private val pictureSharpUpTo =
+    private val untinted by lazy { foreground.withoutTint() }
+    private val mark by lazy { if (themedLayer == null) untinted else themedLayer.withoutTint() }
+    private val tones by lazy {
+        iconLooksOf(background.analysisPixels(), untinted.analysisPixels(), themedLayer?.let { mark.analysisPixels() })
+    }
+    private val pictureSharpUpTo by lazy {
         (if (foreground.analysisPixels().all { it == Color.TRANSPARENT }) background else foreground).sharpUpTo
+    }
 
     override fun looks(style: IconStyle): List<IconLook> = tones.keys.toList()
 

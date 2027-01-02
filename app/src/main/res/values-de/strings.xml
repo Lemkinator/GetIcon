@@ -43,6 +43,8 @@
     <string name="color">Farbe</string>
     <string name="icon_source_original">Original</string>
     <string name="icon_source_home_screen">Startbildschirm</string>
+    <string name="icon_source_round">Rund</string>
+    <string name="icon_source_alternative">Icon %1$d</string>
     <string name="shape">Form</string>
     <string name="shape_phone">Form des Telefons</string>
     <string name="shape_circle">Kreis</string>

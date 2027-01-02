@@ -26,7 +26,6 @@ import de.lemke.geticon.data.IconRenderer
 import de.lemke.geticon.data.PackageLookup
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.domain.model.IconLook
-import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,9 +36,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
-/** The icons of [packageNames], all in [style]. A package without an entry in [looks] gets the automatic look. */
+/**
+ * The icons of several packages, all in [style]. [activityNames] holds for each package the activity whose icon the app list shows.
+ * A package without an entry in [looks] gets the automatic look.
+ */
 data class IconsExportRequest(
-    val packageNames: Set<String>,
+    val activityNames: Map<String, String>,
     val style: IconStyle,
     val looks: Map<String, IconLook> = emptyMap(),
 )
@@ -56,7 +58,7 @@ sealed interface IconsExportResult {
 }
 
 /**
- * Exports the original icons of several apps into one document, one export at a time in the whole process.
+ * Exports the icons of several apps as the app list shows them into one document, one export at a time in the whole process.
  *
  * The settings name the document while it is written, so that [deleteUnfinished] finds it after the process died.
  */
@@ -128,26 +130,23 @@ class ExportIconsUseCase @Inject constructor(
         onProgress: (done: Int) -> Unit,
     ): IconsExportResult {
         var saved = 0
-        request.packageNames.forEachIndexed { index, packageName ->
+        request.activityNames.entries.forEachIndexed { index, (packageName, activityName) ->
             val style = request.style.copy(look = request.looks[packageName] ?: IconLook.AUTOMATIC)
-            val icon = runCatchingContained { generate(packageName, style) }.getOrNull()
+            val icon = runCatchingContained { generate(packageName, activityName, style) }.getOrNull()
             if (icon != null && add("${icon.fileName}.png", icon.bitmap)) saved++
             onProgress(index + 1)
             currentCoroutineContext().ensureActive()
         }
-        return if (saved == 0) IconsExportResult.Failed else IconsExportResult.Saved(saved, request.packageNames.size - saved)
+        return if (saved == 0) IconsExportResult.Failed else IconsExportResult.Saved(saved, request.activityNames.size - saved)
     }
 
     private suspend fun generate(
         packageName: String,
+        activityName: String,
         style: IconStyle,
     ): GeneratedIcon? {
         val applicationInfo = packageLookup.applicationInfo(packageName) ?: return null
-        return GenerateIconUseCase(
-            applicationInfo,
-            renderer.load(applicationInfo, withHomeScreen = false),
-            IconSource.ORIGINAL,
-            style,
-        ).takeUnless { it.isPlaceholder }
+        val icon = renderer.load(applicationInfo, activityName, withOthers = false)
+        return GenerateIconUseCase(applicationInfo, icon, icon.sources.first(), style).takeUnless { it.isPlaceholder }
     }
 }

@@ -31,7 +31,7 @@ import kotlin.math.abs
 /** The visible side of a layered icon on a screen with the highest density. */
 internal const val FULL_DETAIL_SIZE = 288
 
-/** The pictures an app icon consists of. [sharpUpTo] never touches a drawable, so it is safe while [draw] runs. */
+/** The pictures an app icon consists of. Its analysis runs when something needs it, so no member is safe while another one runs. */
 internal sealed interface IconArtwork {
     /** The looks whose colored pictures differ in the shape of [style], the automatic one first. */
     fun looks(style: IconStyle): List<IconLook>
@@ -51,6 +51,9 @@ internal sealed interface IconArtwork {
 private const val CHECKERBOARD_CELLS = 24
 private const val COMPARED_SIDE = 48
 private const val DIFFERENT_SHARE = 0.03
+
+/** Tells two icons of one app apart that are loaded for the same density, where even a small difference is meant. */
+internal const val SAME_DENSITY_SHARE = 0.005
 private const val MAX_VALUE = 255.0
 
 /** Draws a small size larger and halves it: one large step down skips pixels of the bitmaps, which leaves hard edges. */
@@ -80,12 +83,16 @@ private fun IconArtwork.drawnInShape(
     }
 
 /** Whether the pictures differ in more than their density, on a white or on a black ground: one ground alone hides a part. */
-internal fun IconArtwork.differsFrom(other: IconArtwork): Boolean {
-    val picture = comparedPicture()
-    val otherPicture = other.comparedPicture()
-    return listOf(Color.WHITE, Color.BLACK).any { ground ->
-        colorDifference(picture.pixelsOver(ground), otherPicture.pixelsOver(ground)) > DIFFERENT_SHARE
-    }
+internal fun IconArtwork.differsFrom(other: IconArtwork): Boolean = ComparedPicture(this).differsFrom(ComparedPicture(other))
+
+/** The pixels of an icon to compare with those of another one. */
+internal class ComparedPicture(artwork: IconArtwork) {
+    private val pixels = artwork.comparedPicture().let { picture -> listOf(Color.WHITE, Color.BLACK).map(picture::pixelsOver) }
+
+    fun differsFrom(
+        other: ComparedPicture,
+        share: Double = DIFFERENT_SHARE,
+    ): Boolean = pixels.zip(other.pixels).any { (own, others) -> colorDifference(own, others) > share }
 }
 
 private fun colorDifference(

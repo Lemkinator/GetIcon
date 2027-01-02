@@ -61,6 +61,7 @@ import de.lemke.geticon.BuildConfig
 import de.lemke.geticon.R
 import de.lemke.geticon.databinding.ActivityMainBinding
 import de.lemke.geticon.openLeakCanary
+import de.lemke.geticon.ui.IconActivity.Companion.KEY_ACTIVITY_NAME
 import de.lemke.geticon.ui.IconActivity.Companion.KEY_APPLICATION_INFO
 import dev.oneuiproject.oneui.app.AbsFloatingScrollActivity
 import dev.oneuiproject.oneui.ktx.hideSoftInput
@@ -231,7 +232,7 @@ class MainActivity : AbsFloatingScrollActivity() {
     private fun onApkImportResult(result: ApkImport.Result) {
         val handled =
             when (result) {
-                is ApkImport.Imported -> openIcon(result.applicationInfo)
+                is ApkImport.Imported -> openIcon(result.applicationInfo, activityName = "")
                 ApkImport.Invalid -> true.also { toast(R.string.error_no_valid_file_selected) }
             }
         if (handled) viewModel.onApkImportHandled(result)
@@ -240,15 +241,22 @@ class MainActivity : AbsFloatingScrollActivity() {
     private fun onAppLookupResult(result: AppLookup.Result) {
         val handled =
             when (result) {
-                is AppLookup.Found -> openIcon(result.applicationInfo)
+                is AppLookup.Found -> openIcon(result.applicationInfo, result.activityName)
                 AppLookup.NotFound -> true.also { toast(R.string.error_app_not_found) }
             }
         if (!handled) return
         viewModel.onAppLookupHandled(result)
     }
 
-    private fun openIcon(applicationInfo: ApplicationInfo): Boolean =
-        singleLaunchActivity(Intent(this, IconActivity::class.java).putExtra(KEY_APPLICATION_INFO, applicationInfo))
+    private fun openIcon(
+        applicationInfo: ApplicationInfo,
+        activityName: String,
+    ): Boolean =
+        singleLaunchActivity(
+            Intent(this, IconActivity::class.java)
+                .putExtra(KEY_APPLICATION_INFO, applicationInfo)
+                .putExtra(KEY_ACTIVITY_NAME, activityName),
+        )
 
     private fun applyFilter(query: String = "") {
         binding.appPicker.setSearchFilter(query) {
@@ -322,7 +330,7 @@ class MainActivity : AbsFloatingScrollActivity() {
         hideSoftInput()
         singleLaunch {
             if (viewModel.appLookup.value == AppLookup.Running) return@singleLaunch
-            viewModel.onAppSelected(appInfo.packageName)
+            viewModel.onAppSelected(appInfo.packageName, appInfo.activityName)
         }
         return true
     }

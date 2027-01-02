@@ -53,21 +53,33 @@ class OriginalIconLoaderTest {
     @Test
     fun takesTheIconOfTheManifestInsteadOfTheOneThePhonePicked() {
         val applicationInfo = ApplicationInfo(context.applicationInfo).apply { icon = R.drawable.ic_splash }
-        loader.iconId(applicationInfo, context.resources) shouldBe commonutilsR.drawable.ic_launcher
-        loader.load(applicationInfo)?.drawable.shouldBeInstanceOf<AdaptiveIconDrawable>()
+        loader.icons(applicationInfo, context.resources).application.icon shouldBe commonutilsR.drawable.ic_launcher
+        loadedIcon(applicationInfo)?.drawable.shouldBeInstanceOf<AdaptiveIconDrawable>()
     }
 
     @Test
     fun takesThePickedIconWhenNoManifestBelongsToTheApp() {
         val applicationInfo = ApplicationInfo(context.applicationInfo).apply { packageName = "com.example.icon" }
-        loader.iconId(applicationInfo.apply { icon = R.drawable.ic_splash }, context.resources) shouldBe R.drawable.ic_splash
+        loader.icons(applicationInfo.apply { icon = R.drawable.ic_splash }, context.resources).application shouldBe
+            IconIds(R.drawable.ic_splash, round = 0)
     }
 
     @Test
     fun loadsNothingForAnAppWithoutIconOrWithoutResources() {
         val withoutIcon = ApplicationInfo(context.applicationInfo).apply { packageName = "com.example.icon" }
-        loader.load(withoutIcon.apply { icon = 0 }) shouldBe null
-        loader.load(ApplicationInfo().apply { packageName = "com.example.icon" }) shouldBe null
+        loadedIcon(withoutIcon.apply { icon = 0 }) shouldBe null
+        loadedIcon(ApplicationInfo().apply { packageName = "com.example.icon" }) shouldBe null
+    }
+
+    @Test
+    fun loadsNothingForAnAppWhoseFileIsGone() {
+        val gone =
+            ApplicationInfo(context.applicationInfo).apply {
+                sourceDir = File(context.cacheDir, "gone.apk").path
+                publicSourceDir = sourceDir
+            }
+        loader.open(gone).ids.application shouldBe IconIds(icon = 0, round = 0)
+        loadedIcon(gone) shouldBe null
     }
 
     @Test
@@ -113,9 +125,11 @@ class OriginalIconLoaderTest {
         }
     }
 
+    private fun loadedIcon(applicationInfo: ApplicationInfo): LoadedIcon? = loader.open(applicationInfo).run { load(ids.application.icon) }
+
     private fun loaded(iconId: Int): LoadedIcon {
         val applicationInfo = ApplicationInfo(context.applicationInfo).apply { packageName = "com.example.icon" }
-        return loader.load(applicationInfo.apply { icon = iconId }).shouldNotBeNull()
+        return loadedIcon(applicationInfo.apply { icon = iconId }).shouldNotBeNull()
     }
 
     @Test
@@ -133,7 +147,7 @@ class OriginalIconLoaderTest {
                 publicSourceDir = apk.path
             }
         loader.resourcesOf(applicationInfo).displayMetrics.densityDpi shouldBe DENSITY_XXXHIGH
-        val icon = loader.load(applicationInfo).shouldNotBeNull()
+        val icon = loadedIcon(applicationInfo).shouldNotBeNull()
         icon.drawable.shouldBeInstanceOf<AdaptiveIconDrawable>()
         icon.density shouldBe HIGHEST_DENSITY
     }

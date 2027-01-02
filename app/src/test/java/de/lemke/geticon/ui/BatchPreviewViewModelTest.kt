@@ -77,6 +77,7 @@ class BatchPreviewViewModelTest {
         SavedStateHandle(
             mapOf(
                 BatchPreviewActivity.KEY_PACKAGE_NAMES to arrayListOf(*packageNames),
+                BatchPreviewActivity.KEY_ACTIVITY_NAMES to ArrayList(packageNames.map { "$it.Main" }),
                 BatchPreviewActivity.KEY_LABELS to ArrayList(packageNames.map { "Label of $it" }),
             ),
         )
@@ -112,8 +113,8 @@ class BatchPreviewViewModelTest {
         state.shapes shouldBe IconShape.entries
         state.cells shouldBe
             listOf(
-                BatchCell(BatchApp("com.b", "Label of com.b"), null, IconLook.AUTOMATIC),
-                BatchCell(BatchApp("com.a", "Label of com.a"), null, IconLook.AUTOMATIC),
+                BatchCell(BatchApp("com.b", "com.b.Main", "Label of com.b"), null, IconLook.AUTOMATIC),
+                BatchCell(BatchApp("com.a", "com.a.Main", "Label of com.a"), null, IconLook.AUTOMATIC),
             )
     }
 
@@ -128,6 +129,7 @@ class BatchPreviewViewModelTest {
         renderer.loaded shouldBe emptyList()
         viewModel.onCellsShown(1..1, iconSize = 96)
         renderer.loaded.map { it.packageName } shouldBe listOf("com.b")
+        renderer.loadedActivities shouldBe listOf("com.b.Main")
         icon.renders.single().size shouldBe 96
         viewModel.state.value.cells
             .map { it.icon?.picture } shouldBe listOf(null, icon.bitmap)

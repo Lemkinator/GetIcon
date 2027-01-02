@@ -16,7 +16,9 @@
 
 package de.lemke.geticon.ui
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.onView
@@ -32,8 +34,14 @@ import de.lemke.commonutils.di.DefaultDispatcher
 import de.lemke.commonutils.di.IoDispatcher
 import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.startColorOnPrimaryCheck
+import de.lemke.geticon.data.AppIcon
+import de.lemke.geticon.data.DefaultApkImporter
+import de.lemke.geticon.data.DefaultIconRenderer
+import de.lemke.geticon.data.IconRenderer
+import de.lemke.geticon.data.OriginalIconLoader
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.di.AppCoroutinesModule
+import de.lemke.geticon.di.IconRendererModule
 import de.lemke.geticon.domain.model.IconShape
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -49,7 +57,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @Config(application = HiltTestApplication::class, sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@UninstallModules(AppCoroutinesModule::class)
+@UninstallModules(AppCoroutinesModule::class, IconRendererModule::class)
 class IconActivityScreenshotTest {
     @get:Rule(order = 0)
     val hiltRule = HiltTestRule(this)
@@ -63,6 +71,10 @@ class IconActivityScreenshotTest {
     @DefaultDispatcher
     @JvmField
     val defaultDispatcher: CoroutineDispatcher = Dispatchers.Main
+
+    @BindValue
+    @JvmField
+    val iconRenderer: IconRenderer = FirstIconRenderer()
 
     @Inject
     lateinit var userSettings: UserSettings
@@ -163,5 +175,21 @@ class IconActivityScreenshotTest {
     @Config(qualifiers = "+w891dp-h411dp-land-night")
     fun iconActivity_landscape_dark() {
         captureIconScreenshot("src/test/screenshots/icon_landscape_dark.png")
+    }
+}
+
+/** Loads only the first icon of an app: the debug app has others, which come from its libraries and tests. */
+private class FirstIconRenderer(
+    private val renderer: IconRenderer = rendererOf(ApplicationProvider.getApplicationContext()),
+) : IconRenderer by renderer {
+    override suspend fun load(
+        applicationInfo: ApplicationInfo,
+        activityName: String,
+        withOthers: Boolean,
+    ): AppIcon = renderer.load(applicationInfo, activityName, withOthers = false)
+
+    private companion object {
+        fun rendererOf(context: Context) =
+            DefaultIconRenderer(context, OriginalIconLoader(context), DefaultApkImporter(context), Dispatchers.Main)
     }
 }

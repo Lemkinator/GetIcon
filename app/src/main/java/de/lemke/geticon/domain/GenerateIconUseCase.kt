@@ -43,7 +43,7 @@ object GenerateIconUseCase {
         style: IconStyle,
     ): String {
         val color = if (style.colorEnabled) "_mono" else ""
-        val home = if (source == IconSource.HOME_SCREEN) "_home" else ""
-        return "${packageName}_${style.shape.fileSuffix}$color$home"
+        val icon = if (source == IconSource.Original) "" else "_${source.key}"
+        return "${packageName}_${style.shape.fileSuffix}$color$icon"
     }
 }

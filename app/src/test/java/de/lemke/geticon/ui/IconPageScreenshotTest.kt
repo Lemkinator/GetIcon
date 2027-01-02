@@ -41,6 +41,7 @@ import de.lemke.commonutils.idleMainLooper
 import de.lemke.commonutils.startColorOnPrimaryCheck
 import de.lemke.geticon.data.AppIcon
 import de.lemke.geticon.data.DefaultAppIcon
+import de.lemke.geticon.data.IconArtwork
 import de.lemke.geticon.data.IconRenderer
 import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.layeredArtworkOf
@@ -56,7 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The icon page with every row and switch it can have. */
+/** The icon page with every row it can have. */
 @HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 @Config(application = HiltTestApplication::class, sdk = [36])
@@ -114,7 +115,7 @@ class IconPageScreenshotTest {
     }
 }
 
-/** Loads an icon with two sources and two looks for every app. */
+/** Loads ten icons with two looks each for every app. */
 internal class DrawnIconRenderer : IconRenderer {
     override val shapes: List<IconShape> = IconShape.entries
 
@@ -122,17 +123,24 @@ internal class DrawnIconRenderer : IconRenderer {
 
     override suspend fun load(
         applicationInfo: ApplicationInfo,
-        withHomeScreen: Boolean,
+        activityName: String,
+        withOthers: Boolean,
     ): AppIcon {
         val original = AdaptiveIconDrawable(Color.RED.toDrawable(), ring(ground = Color.TRANSPARENT, mark = Color.WHITE))
         val homeScreen = AdaptiveIconDrawable(Color.WHITE.toDrawable(), ring(ground = Color.TRANSPARENT, mark = Color.BLUE))
         val themedLayer = ring(ground = Color.BLACK, mark = Color.TRANSPARENT)
         val artworks =
             mapOf(
-                IconSource.ORIGINAL to layeredArtworkOf(original, themedLayer, DENSITY),
-                IconSource.HOME_SCREEN to layeredArtworkOf(homeScreen, themedLayer, DENSITY),
+                IconSource.Original to layeredArtworkOf(original, themedLayer, DENSITY),
+                IconSource.HomeScreen to layeredArtworkOf(homeScreen, themedLayer, DENSITY),
             )
-        return DefaultAppIcon(artworks, PREVIEW_SIZE, isPlaceholder = false, Dispatchers.Main)
+        val alternatives: Map<IconSource, () -> IconArtwork?> =
+            (1..ALTERNATIVES).associate { number ->
+                val color = Color.HSVToColor(floatArrayOf(number * HUE_STEP, 1f, 0.6f))
+                val drawable = AdaptiveIconDrawable(color.toDrawable(), ring(ground = Color.TRANSPARENT, mark = Color.WHITE))
+                IconSource.Alternative(number) to { layeredArtworkOf(drawable, themedLayer, DENSITY) }
+            }
+        return DefaultAppIcon(artworks, PREVIEW_SIZE, isPlaceholder = false, Dispatchers.Main, alternatives)
     }
 
     private fun ring(
@@ -152,5 +160,7 @@ internal class DrawnIconRenderer : IconRenderer {
         const val DENSITY = 4f
         const val LAYER_SIDE = 432
         const val PREVIEW_SIZE = 725
+        const val ALTERNATIVES = 8
+        const val HUE_STEP = 40f
     }
 }

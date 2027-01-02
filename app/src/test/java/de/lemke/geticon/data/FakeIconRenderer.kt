@@ -38,7 +38,8 @@ internal class FakeIconRenderer(
     var onLoad: () -> Unit = {}
     val labeled = mutableListOf<ApplicationInfo>()
     val loaded = mutableListOf<ApplicationInfo>()
-    val loadedWithHomeScreen = mutableListOf<Boolean>()
+    val loadedActivities = mutableListOf<String>()
+    val loadedWithOthers = mutableListOf<Boolean>()
 
     override fun label(applicationInfo: ApplicationInfo): String {
         labeled += applicationInfo
@@ -47,10 +48,12 @@ internal class FakeIconRenderer(
 
     override suspend fun load(
         applicationInfo: ApplicationInfo,
-        withHomeScreen: Boolean,
+        activityName: String,
+        withOthers: Boolean,
     ): AppIcon {
         loaded += applicationInfo
-        loadedWithHomeScreen += withHomeScreen
+        loadedActivities += activityName
+        loadedWithOthers += withOthers
         onLoad()
         gate?.await()
         failure?.let { throw it }
@@ -67,7 +70,7 @@ internal class FakeAppIcon(
     val preview: Bitmap = bitmap,
 ) : AppIcon {
     override var isPlaceholder: Boolean = false
-    override var sources: List<IconSource> = listOf(IconSource.ORIGINAL)
+    override var sources: List<IconSource> = listOf(IconSource.Original)
     var looks: List<IconLook> = listOf(IconLook.AUTOMATIC)
     val looksOfShapes = mutableMapOf<IconShape, List<IconLook>>()
     var sharpUpTo: Int? = null
@@ -78,12 +81,25 @@ internal class FakeAppIcon(
     val previewSources = mutableListOf<IconSource>()
     val renderSources = mutableListOf<IconSource>()
 
-    override fun looks(
+    /** Drawn for the [sources], or for these instead. */
+    var differentSources: List<IconSource>? = null
+    var picturesGate: CompletableDeferred<Unit>? = null
+    var picturesFailure: Throwable? = null
+    val pictureSizes = mutableListOf<Int>()
+
+    override suspend fun pictures(size: Int): Map<IconSource, Bitmap> {
+        pictureSizes += size
+        picturesGate?.await()
+        picturesFailure?.let { throw it }
+        return (differentSources ?: sources).associateWith { bitmap }
+    }
+
+    override suspend fun looks(
         source: IconSource,
         style: IconStyle,
     ): List<IconLook> = looksOfShapes[style.shape] ?: looks
 
-    override fun sharpUpTo(
+    override suspend fun sharpUpTo(
         source: IconSource,
         style: IconStyle,
     ): Int? = sharpUpTo

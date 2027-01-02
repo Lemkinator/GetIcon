@@ -83,12 +83,14 @@ Layered architecture (data/domain/ui) with ViewModels per activity:
 
 - **`data/`** — `UserSettings`: a common-utils `SettingsRepository` subclass,
   SharedPreferences-backed (icon size, shape, colors); `IconRenderer`: loads an app
-  label and an app icon as an `AppIcon`, and names the shapes this phone offers. `AppIcon` reports its sources (`IconSource`:
-  original or home screen), its looks (`IconLook`) and up to which size it is sharp, and draws a
+  label and the icons of an app as an `AppIcon`, and names the shapes this phone offers. `AppIcon` reports its sources
+  (`IconSource`: original, home screen, round and the alternatives a user can choose in the app; the first one is what the app list
+  shows, so a batch takes that one), its looks (`IconLook`) and up to which size it is sharp, and draws a
   preview for the screen or a render at the export size in an `IconStyle`, off the main thread and one at a time.
   Each source is an `IconArtwork`: `LayeredArtwork` for a background and a foreground, `FlatArtwork` for an icon without
   layers, which it puts on a white ground. `IconOutlines` holds the shapes as paths.
-  `OriginalIconLoader` takes the icon of the app's manifest at the highest density. `IconTones` holds the rule for "Color":
+  `OriginalIconLoader` reads the icons of the app and of its launcher entries, switched off ones too, from the manifest and loads
+  them at the highest density. `IconTones` holds the rule for "Color":
   themed layer, else a plain one-color foreground, else contrast to the ground, else brightness. `IconLooks` picks the other
   marks worth a choice (row "Style"); `ApkImporter`: creates the cache
   file, opens the picked document, parses the copied APK and checks for or deletes a cached APK; `PackageLookup`:
@@ -103,7 +105,7 @@ Layered architecture (data/domain/ui) with ViewModels per activity:
   `BatchPreviewActivity` / `BatchPreviewViewModel` (preview + export of the selected apps; it draws only the icons on the
   screen, one at a time), `IconActivity` / `IconViewModel` (icon preview + export). Both layouts of the icon page include
   `view_icon_picture.xml` and `view_icon_panel.xml`; `IconPanelBinder` shows an `IconPanelState` in the panel and reports to an
-  `IconPanelListener`, on the preview page too. `StyleRowBinder` adds the row "Style", which only the icon page has. `ui/widget/` holds the views of the panel (`PictureChoiceRow`, `SizeSeekBar`, `PanelCard`). `SizeScale` maps the
+  `IconPanelListener`, on the preview page too. `StyleRowBinder` adds the row "Style", which only the icon page has, and `SourceAdapter` fills the row of icons below the picture. `ui/widget/` holds the views of the panel (`PictureChoiceRow`, `SizeSeekBar`, `PanelCard`). `SizeScale` maps the
   slider positions to sizes. `ui/widget/AppPickerStrategy`
   is named as text in `activity_main.xml` (`app:strategy`).
 - **`App.kt`** — `@HiltAndroidApp` entry point; injects `settings: SettingsRepository`

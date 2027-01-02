@@ -46,9 +46,10 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** An app to export, named as in the app list. */
+/** An app to export, named as in the app list, which shows the icon of [activityName]. */
 data class BatchApp(
     val packageName: String,
+    val activityName: String,
     val label: String,
 )
 
@@ -151,28 +152,35 @@ class BatchPreviewViewModel @Inject constructor(
     private suspend fun findApps() {
         val packageNames = savedStateHandle.get<ArrayList<String>>(BatchPreviewActivity.KEY_PACKAGE_NAMES).orEmpty()
         val labels = savedStateHandle.get<ArrayList<String>>(BatchPreviewActivity.KEY_LABELS).orEmpty()
-        val installed = packageNames.zip(labels, ::BatchApp).filter { packageLookup.applicationInfo(it.packageName) != null }
+        val activityNames = savedStateHandle.get<ArrayList<String>>(BatchPreviewActivity.KEY_ACTIVITY_NAMES).orEmpty()
+        val apps =
+            packageNames
+                .zip(
+                    activityNames,
+                ).zip(labels) { (packageName, activityName), label -> BatchApp(packageName, activityName, label) }
+        val installed = apps.filter { packageLookup.applicationInfo(it.packageName) != null }
         state.update { it.copy(apps = installed) }
     }
 
     /** Waits for an icon on the screen that is not drawn in its style, and draws it. */
     private suspend fun drawNext() {
-        val (packageName, style) = combine(state, screen) { state, screen -> state.nextToDraw(screen) }.mapNotNull { it }.first()
-        val drawn = DrawnIcon(style, drawIcon(packageName, style))
-        state.update { it.copy(drawn = (it.drawn - packageName + (packageName to drawn)).trimmed(it.packagesOn(screen.value))) }
+        val (app, style) = combine(state, screen) { state, screen -> state.nextToDraw(screen) }.mapNotNull { it }.first()
+        val packageName = app.packageName
+        val drawn = DrawnIcon(style, drawIcon(packageName, app.activityName, style))
+        state.update { it.copy(drawn = (it.drawn - packageName + (packageName to drawn)).trimmed(it.appsOn(screen.value))) }
     }
 
-    private fun BatchPreviewState.nextToDraw(screen: Screen): Pair<String, IconStyle>? =
-        packagesOn(screen)
-            .map { it to style.copy(size = screen.iconSize, look = looks[it] ?: IconLook.AUTOMATIC) }
-            .find { (packageName, style) -> drawn[packageName]?.style != style }
+    private fun BatchPreviewState.nextToDraw(screen: Screen): Pair<BatchApp, IconStyle>? =
+        appsOn(screen)
+            .map { it to style.copy(size = screen.iconSize, look = looks[it.packageName] ?: IconLook.AUTOMATIC) }
+            .find { (app, style) -> drawn[app.packageName]?.style != style }
 
-    private fun BatchPreviewState.packagesOn(screen: Screen): List<String> =
-        apps.orEmpty().filterIndexed { index, _ -> index in screen.positions }.map { it.packageName }
+    private fun BatchPreviewState.appsOn(screen: Screen): List<BatchApp> =
+        apps.orEmpty().filterIndexed { index, _ -> index in screen.positions }
 
     /** Drops the oldest pictures above the limit, but none that is on the screen. */
-    private fun Map<String, DrawnIcon>.trimmed(onScreen: List<String>): Map<String, DrawnIcon> =
-        this - keys.filterNot { it in onScreen }.take((size - MAX_DRAWN).coerceAtLeast(0)).toSet()
+    private fun Map<String, DrawnIcon>.trimmed(onScreen: List<BatchApp>): Map<String, DrawnIcon> =
+        this - (keys - onScreen.map { it.packageName }.toSet()).take((size - MAX_DRAWN).coerceAtLeast(0)).toSet()
 
     /** The cells at [positions] are on the screen and show their icons [iconSize] pixels wide. */
     fun onCellsShown(
@@ -255,14 +263,9 @@ class BatchPreviewViewModel @Inject constructor(
         val onProgress = { done: Int -> export.update { if (it is IconsExport.Running) it.copy(done = done) else it } }
         val result =
             exportIcons(target, onProgress) {
-                val packageNames =
-                    state
-                        .mapNotNull { it.apps }
-                        .first()
-                        .map { it.packageName }
-                        .toSet()
-                export.value = IconsExport.Running(done = 0, total = packageNames.size)
-                state.value.run { IconsExportRequest(packageNames, style, looks) }
+                val apps = state.mapNotNull { it.apps }.first()
+                export.value = IconsExport.Running(done = 0, total = apps.size)
+                state.value.run { IconsExportRequest(apps.associate { it.packageName to it.activityName }, style, looks) }
             }
         export.value =
             when (result) {

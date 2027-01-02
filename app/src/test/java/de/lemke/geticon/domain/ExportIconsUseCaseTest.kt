@@ -34,6 +34,7 @@ import de.lemke.geticon.data.UserSettings
 import de.lemke.geticon.data.ZipIconArchives
 import de.lemke.geticon.domain.model.IconLook
 import de.lemke.geticon.domain.model.IconShape
+import de.lemke.geticon.domain.model.IconSource
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.matchers.shouldBe
 import java.io.ByteArrayOutputStream
@@ -66,7 +67,10 @@ class ExportIconsUseCaseTest {
     private val settings = UserSettings(freshTestPreferences())
     private val exportIcons = ExportIconsUseCase(lookup, renderer, archives, exporter, settings)
     private val request =
-        IconsExportRequest(setOf("com.a", "com.b"), IconStyle(256, IconShape.PHONE, colorEnabled = false, -1, 0xFF0381FE.toInt()))
+        IconsExportRequest(
+            mapOf("com.a" to "com.a.Main", "com.b" to "com.b.Main"),
+            IconStyle(256, IconShape.PHONE, colorEnabled = false, -1, 0xFF0381FE.toInt()),
+        )
     private val progress = mutableListOf<Int>()
 
     private fun app(name: String) = ApplicationInfo().apply { packageName = name }
@@ -92,15 +96,18 @@ class ExportIconsUseCaseTest {
     @Test
     fun `names the icons after their shape`() =
         runTest {
-            export(request.copy(packageNames = setOf("com.a"), style = request.style.copy(shape = IconShape.CIRCLE)))
+            export(request.copy(activityNames = mapOf("com.a" to "com.a.Main"), style = request.style.copy(shape = IconShape.CIRCLE)))
             archives.entries.getValue(target).keys shouldBe setOf("com.a_circle.png")
         }
 
     @Test
-    fun `loads no home screen icon`() =
+    fun `saves only the icon that the app list shows`() =
         runTest {
+            icon.sources = listOf(IconSource.HomeScreen)
             export()
-            renderer.loadedWithHomeScreen shouldBe listOf(false, false)
+            renderer.loadedActivities shouldBe listOf("com.a.Main", "com.b.Main")
+            renderer.loadedWithOthers shouldBe listOf(false, false)
+            archives.entries.getValue(target).keys shouldBe setOf("com.a_mask_home.png", "com.b_mask_home.png")
         }
 
     @Test
