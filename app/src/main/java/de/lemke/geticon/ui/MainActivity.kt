@@ -56,7 +56,6 @@ import de.lemke.commonutils.ui.utils.showSoftInput
 import de.lemke.commonutils.ui.utils.singleLaunch
 import de.lemke.commonutils.ui.utils.singleLaunchActivity
 import de.lemke.commonutils.ui.utils.toast
-import de.lemke.commonutils.ui.utils.useSolidSearchPlate
 import de.lemke.geticon.BuildConfig
 import de.lemke.geticon.R
 import de.lemke.geticon.databinding.ActivityMainBinding
@@ -103,7 +102,6 @@ class MainActivity : AbsFloatingScrollActivity() {
                 isActive: Boolean,
             ) {
                 this.searchView = searchView
-                searchView.useSolidSearchPlate()
                 if (isActive) startEditing() else applyFilter()
             }
 

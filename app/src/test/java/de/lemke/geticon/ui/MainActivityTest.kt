@@ -27,7 +27,6 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
@@ -224,8 +223,6 @@ class MainActivityTest {
             .toList()
 
     private fun searchPill(activity: MainActivity) = activity.findViewById<View>(oneuiDesignR.id.oui_des_home_search_view_container)
-
-    private fun searchPlate(activity: MainActivity) = activity.findViewById<View>(appcompatR.id.search_plate).background as GradientDrawable
 
     private fun searchField(activity: MainActivity) = activity.findViewById<TextView>(appcompatR.id.search_src_text)
 
@@ -497,23 +494,6 @@ class MainActivityTest {
                 activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).isSearchMode shouldBe true
                 searchField(activity).text.toString() shouldBe "sometext"
                 searchField(activity).hint.toString() shouldContain "Search Apps"
-            }
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "+night")
-    fun searchPill_tap_givesTheSearchFieldItsSolidColor() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                activity.tapHomeSearchPill()
-                searchPlate(activity).setColor(Color.RED)
-                activity.findViewById<NavDrawerLayout>(R.id.drawerLayout).endSearchMode()
-            }
-            idleMainLooper()
-            scenario.onActivity { activity ->
-                activity.tapHomeSearchPill()
-                searchPlate(activity).color?.defaultColor shouldBe 0xFF3A3A3D.toInt()
             }
         }
     }
