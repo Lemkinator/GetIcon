@@ -33,6 +33,7 @@ import de.lemke.geticon.R
 import de.lemke.geticon.domain.model.IconShape
 import de.lemke.geticon.domain.model.IconStyle
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -91,6 +92,13 @@ class OriginalIconLoaderTest {
             icons.markLauncher()
         }
         icons.icons shouldBe mapOf("com.example.Alias" to ENTRY_ICONS, "com.example.PlainAlias" to APP_ICONS)
+    }
+
+    @Test
+    fun readsTheTargetOfAnAliasWithoutIconFromTheManifest() {
+        val ids = loader.open(context.applicationInfo).ids
+        ids.launcher.keys shouldContain ENTRY_WITHOUT_ICON
+        ids.of(ENTRY_WITHOUT_ICON).icon shouldBe R.drawable.test_icon_themed_inline
     }
 
     @Test
@@ -229,6 +237,7 @@ class OriginalIconLoaderTest {
     private companion object {
         val APP_ICONS = IconIds(icon = 1, round = 2)
         val ENTRY_ICONS = IconIds(icon = 3, round = 4)
+        const val ENTRY_WITHOUT_ICON = "de.lemke.geticon.TestEntryWithoutIcon"
         const val SIZE = 100
         const val HIGHEST_DENSITY = 4f
         const val ICON_SIZE = 72

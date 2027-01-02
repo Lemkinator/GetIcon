@@ -84,10 +84,11 @@ internal class FakeAppIcon(
     val previewSources = mutableListOf<IconSource>()
     val renderSources = mutableListOf<IconSource>()
 
-    /** Drawn for the [sources], or for these instead, but not for [failingSource]; each but the first waits for [picturesGate]. */
+    /** Drawn for the [sources], or for these instead, but not for [missingPicture]; each but the first waits for [picturesGate]. */
     var differentSources: List<IconSource>? = null
     var picturesGate: CompletableDeferred<Unit>? = null
     var picturesFailure: Throwable? = null
+    var missingPicture: IconSource? = null
     val pictureSizes = mutableListOf<Int>()
 
     override suspend fun hasSeveral(): Boolean = (differentSources ?: sources).size > 1
@@ -98,7 +99,7 @@ internal class FakeAppIcon(
             picturesFailure?.let { throw it }
             (differentSources ?: sources).forEachIndexed { index, source ->
                 if (index > 0) picturesGate?.await()
-                if (source != failingSource) emit(source to bitmap)
+                if (source != missingPicture) emit(source to bitmap)
             }
         }
 

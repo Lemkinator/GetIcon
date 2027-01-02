@@ -1259,6 +1259,31 @@ class IconActivityTest {
     }
 
     @Test
+    fun sources_choiceGoneBeforeItsLayout_asksForNoMoreLayouts() {
+        appIcon.sources = listOf(IconSource.Original) + List(20) { IconSource.Alternative(it + 1) }
+        appIcon.picturesGate = CompletableDeferred()
+        ActivityScenario.launch<IconActivity>(appInfoIntent().putExtra("source", IconSource.Alternative(20).key)).use { scenario ->
+            idleMainLooper()
+            var layoutsAfterwards = 0
+            scenario.onActivity { activity ->
+                val adapter = activity.sources().adapter as SourceAdapter
+                activity.sources().addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    if (adapter.itemCount > 20) {
+                        adapter.submitList(null)
+                    } else if (adapter.itemCount == 0) {
+                        layoutsAfterwards++
+                    }
+                    check(layoutsAfterwards < 10) { "The row asks for a layout again and again" }
+                }
+                appIcon.picturesGate?.complete(Unit)
+            }
+            repeat(20) { idleMainLooper() }
+            scenario.onActivity { it.sources().adapter?.itemCount shouldBe 0 }
+            layoutsAfterwards shouldBeLessThanOrEqual 2
+        }
+    }
+
+    @Test
     fun sources_areRadioButtonsInANamedRow() {
         appIcon.sources = listOf(IconSource.Original, IconSource.HomeScreen)
         launchWithAppInfo().use { scenario ->

@@ -51,8 +51,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The debug app has six entries: its own, two with the same blue picture, of which one has a round icon, one with a broken icon, one
- * with a copy of the original icon and the one of LeakCanary.
+ * The debug app has seven entries: its own, two with the same blue picture, of which one has a round icon, one with a broken icon, one
+ * with a copy of the original icon, one without an icon whose target has the blue picture, and the one of LeakCanary.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, sdk = [36])

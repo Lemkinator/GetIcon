@@ -235,6 +235,7 @@ class IconActivity : AbsFloatingScrollActivity() {
 
     /** Brings an icon of the row to the middle, away from its faded ends. */
     private fun centerSource(position: Int) {
+        if (position >= sourceAdapter.itemCount) return
         val row = picture.sources
         val cell = row.findViewHolderForAdapterPosition(position)?.itemView
         if (cell == null) {

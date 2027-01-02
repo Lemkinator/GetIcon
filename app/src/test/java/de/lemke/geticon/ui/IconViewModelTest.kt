@@ -303,10 +303,48 @@ class IconViewModelTest : ShouldSpec(
 
             should("hide the row when the only other icon cannot be drawn") {
                 appIcon.sources = listOf(IconSource.Original, IconSource.Alternative(1))
-                appIcon.failingSource = IconSource.Alternative(1)
+                appIcon.missingPicture = IconSource.Alternative(1)
                 val state = buildViewModel(appInfo).state.value
                 state.showsSources shouldBe false
                 state.source shouldBe IconSource.Original
+            }
+
+            should("keep the icon that is chosen while the one before fails") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.Alternative(3), IconSource.Alternative(5))
+                val handle = handleOf(appInfo)
+                val viewModel = buildViewModel(handle = handle)
+                appIcon.failure = OutOfMemoryError("test")
+                appIcon.failingSource = IconSource.Alternative(3)
+                appIcon.gate = CompletableDeferred()
+                viewModel.onSourceSelected(IconSource.Alternative(3))
+                viewModel.onSourceSelected(IconSource.Alternative(5))
+                appIcon.gate?.complete(Unit)
+                viewModel.state.value.source shouldBe IconSource.Alternative(5)
+                viewModel.state.value.sources
+                    .map { it.source } shouldBe listOf(IconSource.Original, IconSource.Alternative(5))
+                appIcon.previewSources.last() shouldBe IconSource.Alternative(5)
+                buildViewModel(handle = handle).state.value.source shouldBe IconSource.Alternative(5)
+            }
+
+            should("hide the row when the only other icon fails after its small picture") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.Alternative(1))
+                val viewModel = buildViewModel(appInfo)
+                viewModel.state.value.showsSources shouldBe true
+                appIcon.failure = OutOfMemoryError("test")
+                appIcon.failingSource = IconSource.Alternative(1)
+                viewModel.onSourceSelected(IconSource.Alternative(1))
+                viewModel.state.value.showsSources shouldBe false
+            }
+
+            should("hide the row when the only other icon fails before its small picture") {
+                appIcon.sources = listOf(IconSource.Original, IconSource.Alternative(1))
+                val handle = handleOf(appInfo)
+                buildViewModel(handle = handle).onSourceSelected(IconSource.Alternative(1))
+                appIcon.failure = OutOfMemoryError("test")
+                appIcon.failingSource = IconSource.Alternative(1)
+                val state = buildViewModel(handle = handle).state.value
+                state.source shouldBe IconSource.Original
+                state.showsSources shouldBe false
             }
 
             should("number the alternatives of the row without gaps") {
