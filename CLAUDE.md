@@ -9,7 +9,7 @@ All commands run from the repo root on Windows (PowerShell or Git Bash):
 
 ```powershell
 ./gradlew assembleDebug          # build debug APK
-./gradlew assembleRelease        # build release APK (debug signing fallback)
+./gradlew assembleRelease        # release APK, debug key; real release: -PreleaseSigning or RELEASE_STORE_FILE
 ./gradlew installDebug           # Install on every connected device, or on ANDROID_SERIAL
 ```
 
